@@ -34,6 +34,24 @@ function Bench._Tick(elapsed)
     Bench._UpdateMarker()
 end
 
+-- The bench's resting view: the whole model from the side. Returns its bounding box, or nil if the
+-- client gave none and a remembered size was used instead.
+function Bench._FrameModel()
+    local stage = Bench._ui.stage
+    local box = stage:Bounds(stage.actors[1])
+    if box then
+        stage:Frame(box)
+    else
+        -- Onyxia measured about 30 long and 15 tall
+        stage.size, stage.camera.tz = 30, 6
+    end
+    local camera = stage.camera
+    camera.yaw, camera.pitch, camera.tx, camera.ty = math.pi, 0, 0, 0
+    stage:Fit(1.4)
+    stage:ApplyCamera()
+    return box
+end
+
 function Bench._LoadScene()
     local config, state, stage = Bench._config, Bench._state, Bench._ui.stage
     Log.Write("== ModelScene ==")
@@ -54,20 +72,20 @@ function Bench._LoadScene()
                 waited,
                 actor:GetModelFileID()
             )
-            local box = stage:Bounds(actor)
+            Log.Write(
+                "  скрипты шаблона актёра клиент %s",
+                actor.templateScripts and "выполняет"
+                    or "НЕ выполняет (конец анимации не придёт)"
+            )
+            local box = Bench._FrameModel()
             if box then
                 Log.Write("  габариты модели: от (%s, %s, %s) до (%s, %s, %s)", unpack(box, 1, 6))
-                stage:Frame(box)
             else
-                -- Onyxia measured about 30 long and 15 tall
-                stage.size, stage.camera.tz = 30, 6
                 Log.Write(
                     "  ! габаритов нет, камера ставится по запасному размеру %s",
                     stage.size
                 )
             end
-            stage:Fit(1.4)
-            stage:ApplyCamera()
             actor:SetAnimation(state.animation, 0, 1, 0)
             C_Timer.After(
                 3,
@@ -113,6 +131,16 @@ end
 
 function Bench.IsFloorShown()
     return Bench._ui.floorView.clip:IsShown()
+end
+
+-- Freezes or releases both models.
+function Bench.SetPaused(paused)
+    local ui = Bench._ui
+    Bench._state.paused = paused
+    ui.modelView:SetPaused(paused)
+    for _, actor in ipairs(ui.stage.actors) do
+        actor:SetPaused(paused)
+    end
 end
 
 -- Starts or stops carrying the first actor around a circle; stopping puts it back at the origin.

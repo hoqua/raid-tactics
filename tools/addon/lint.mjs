@@ -16,6 +16,7 @@ import {
   TYPE_RULES,
   addonOf,
   getProject,
+  isLua,
   loadOrder,
   loadProjects,
 } from './workspace.mjs';
@@ -56,7 +57,7 @@ const STRING_METHODS = [
   ...['match', 'rep', 'reverse', 'sub', 'upper'],
 ];
 // Methods of objects that are not widgets (timers, vectors) and keys that frame templates add.
-const OTHER_MEMBERS = ['Cancel', 'TitleContainer', 'TitleText'];
+const OTHER_MEMBERS = ['Cancel', 'SetSpellByID', 'TitleContainer', 'TitleText'];
 
 const clientGlobals = new Set([
   ...api.globals,
@@ -285,6 +286,32 @@ function analyse(file) {
   return facts;
 }
 
+// The client drops a malformed XML file without a word, and with it the template it declares.
+// This is a check of nesting only, enough for the small templates libs carry.
+function checkXml(file, report) {
+  const source = readFileSync(path.join(ROOT, file), 'utf8').replaceAll(
+    /<!--[\s\S]*?-->/g,
+    '',
+  );
+  const open = [];
+  for (const [, closing, name, selfClosing] of source.matchAll(
+    /<(\/?)([\w:]+)(?:\s+[\w:]+="[^"<]*")*\s*(\/?)>/g,
+  )) {
+    if (selfClosing) continue;
+    if (!closing) open.push(name);
+    else if (open.pop() !== name)
+      return report(
+        `${file}: </${name}> does not close the element open before it`,
+      );
+  }
+  if (open.length > 0) report(`${file}: <${open.pop()}> is never closed`);
+  const tags = source.replaceAll(
+    /<(\/?)([\w:]+)(?:\s+[\w:]+="[^"<]*")*\s*(\/?)>/g,
+    '',
+  );
+  if (/[<>]/.test(tags)) report(`${file}: a tag is malformed`);
+}
+
 function checkBoundaries(project, projects, usedLibs, report) {
   if (!project.isApp && !project.type) {
     report(
@@ -319,7 +346,9 @@ const analysed = new Map(); // project name -> facts of its files
 for (const project of projects.values()) {
   analysed.set(
     project.name,
-    project.files.map((file) => analyse(path.join(project.root, 'src', file))),
+    project.files
+      .filter(isLua)
+      .map((file) => analyse(path.join(project.root, 'src', file))),
   );
 }
 const exported = new Map(); // lib name -> members it defines
@@ -412,6 +441,9 @@ function lint(project) {
         report(`${at(template)}: unknown frame template "${template.name}"`);
       }
     }
+  }
+  for (const file of project.files.filter((name) => !isLua(name))) {
+    checkXml(path.join(project.root, 'src', file), report);
   }
   checkBoundaries(project, projects, usedLibs, report);
   try {

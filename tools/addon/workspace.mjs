@@ -24,20 +24,23 @@ export const TYPE_RULES = {
 export const PURE_TYPES = ['domain'];
 
 // Files of a project in the order the game loads them: everything under src/lib by path,
-// then the entry point (index.lua of a lib, main.lua of an app).
-function luaFiles(root, entry) {
+// then the entry point (index.lua of a lib, main.lua of an app). Besides Lua a lib may hold XML,
+// for the few things the client takes only from XML, such as a template with scripts on a scene actor.
+function sourceFiles(root, entry) {
   const source = path.join(ROOT, root, 'src');
-  const inner = globSync('lib/**/*.lua', { cwd: source }).sort();
+  const inner = globSync('lib/**/*.{lua,xml}', { cwd: source }).sort();
   return [...inner, entry].filter((file) =>
     existsSync(path.join(source, file)),
   );
 }
 
+export const isLua = (file) => file.endsWith('.lua');
+
 // The libs a project's files bind with `local X = ns.use("name")`. A file that does not parse
 // contributes nothing here; lint reports its syntax error.
 function usedLibs(root, files) {
   const used = new Set();
-  for (const file of files) {
+  for (const file of files.filter(isLua)) {
     const source = readFileSync(path.join(ROOT, root, 'src', file), 'utf8');
     let ast;
     try {
@@ -64,7 +67,7 @@ export function loadProjects() {
   const projects = new Map();
   const add = (project, entry) => {
     project.entry = entry;
-    project.files = luaFiles(project.root, entry);
+    project.files = sourceFiles(project.root, entry);
     project.hasEntry = project.files.includes(entry);
     project.deps = usedLibs(project.root, project.files);
     projects.set(project.name, project);
@@ -135,7 +138,13 @@ export function addonOf(project) {
     );
   }
   const header = readFileSync(path.join(ROOT, project.root, tocs[0]), 'utf8');
-  const saved = [...header.matchAll(/^## SavedVariables\w*:\s*(.+)$/gm)]
+  // globals the .toc names and the client reads or writes by name: saved variables and the
+  // function behind the addon-compartment button
+  const saved = [
+    ...header.matchAll(
+      /^## (?:SavedVariables\w*|AddonCompartmentFunc\w*):\s*(.+)$/gm,
+    ),
+  ]
     .flatMap((match) => match[1].split(','))
     .map((name) => name.trim())
     .filter(Boolean);

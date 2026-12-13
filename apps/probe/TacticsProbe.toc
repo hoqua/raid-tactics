@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: TacticsProbe
 ## Notes: Test bench: Onyxia model, animations, top-down camera, lair map art. Open with /tprobe
-## Version: 0.3.0
+## Version: 0.4.0
 ## SavedVariables: TacticsProbeDB
 ## IconTexture: Interface\Icons\INV_Misc_Head_Dragon_Black

@@ -10,7 +10,12 @@ Bench._state = { anims = {}, animation = 0, paused = false, moving = false, move
 Bench._ui = {}
 Bench._extraButtons = {}
 
--- config: { displayID, npcID, maxAnimID, legacyFolder, room = { x, y, zoom } }
+-- config: { displayID, npcID, maxAnimID, legacyFolder, room = { x, y, zoom },
+--   map = { north, west, widthYards, heightYards }, arena = { x, y, viewYards }, rest = { x, y },
+--   landmarks = { wall = { x, y }, entrance = { x, y } } }
+-- map: world X of the picture's top edge, world Y of its left edge, and its size; arena: world
+-- coordinates of the view's centre and the yards the view spans; rest: where the boss stands before the pull;
+-- landmarks: the middle of the north wall and the entrance ramp, to check the map's bounds by eye.
 -- store: the app's SavedVariables table; results go to store.log, .anims, .views, .buildError.
 function Bench.Setup(config, store)
     Bench._config, Bench._store = config, store

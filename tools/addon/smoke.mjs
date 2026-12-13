@@ -23,6 +23,16 @@ async function run(app) {
     .filter((line) => line && !line.startsWith('#'))
     .map((line) => line.replaceAll('\\', '/'));
 
+  // The mock does not read XML; it only needs to know which templates the addon declares.
+  const templates = files
+    .filter((file) => file.endsWith('.xml'))
+    .flatMap((file) => [
+      ...readFileSync(path.join(built, file), 'utf8').matchAll(
+        /<\w+ name="([^"]+)"[^>]*virtual="true"/g,
+      ),
+    ])
+    .map((match) => match[1]);
+
   // every scenario gets a fresh VM, so one cannot leave state behind for the next
   for (const scenario of scenarios) {
     const lua = await new LuaFactory().createEngine({ enableProxy: false });
@@ -34,7 +44,11 @@ async function run(app) {
         '__scenarioSource',
         readFileSync(path.join(scenarioDir, scenario), 'utf8'),
       );
-      lua.global.set('__files', files.join('\n'));
+      lua.global.set(
+        '__files',
+        files.filter((file) => file.endsWith('.lua')).join('\n'),
+      );
+      lua.global.set('__templates', templates.join('\n'));
       lua.global.set('__read', (file) =>
         readFileSync(path.join(built, file), 'utf8'),
       );

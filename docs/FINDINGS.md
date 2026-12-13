@@ -40,9 +40,34 @@ Version 0.2.0 (the monorepo build), outdoors on a flight path. Judged from the 1
 
 After this run the bench was cut down to what a new boss needs (model, animations, bounding box, map tiles, the views of the auto test). Its checks for questions answered above were removed: the -90° views, the six-model load, the map API lookups and the Encounter Journal report.
 
+## Run of 2026-12-13, first player window
+
+The player 0.1.0 (then still named RaidTactics), outdoors. Judged from four screenshots of steps 1 to 4 and nine of the bench's auto test; no journal was saved, and the bench's "checks 2" page was not run.
+
+- **The radial wedge works.** A disc cut with `SetRadialProgressBarPercent` and `...StartOffset` drew a clean 120° sector pointing north and another pointing south, tinted and half transparent, under the model. Other angles and facings are still unseen.
+- **North is up with camera yaw 0**, and an actor yaw of 0 points the head north, pi south: the map and the model agree. East and west (the sign of other yaws) are still unseen.
+- **1.8 yd per scene unit looks right**: the model takes about a quarter of the 170 yd view, as a 53 yd body should. Not measured against marks.
+- **The actor template is accepted** and its `OnModelLoaded` runs ("скрипты шаблона актёра клиент выполняет" in the bench journal). Whether `OnAnimFinished` fires is still open.
+- **Layers** hold in the player: map, zones, model, tokens.
+- **Seen and to fix in the guide, not the code:** the tank token sits on the model's head; the breath cone is drawn through the north wall and is cut by the arena's edge.
+- **Frame rate** in the bench journal fell from 80 to 18 over the auto test's nine steps. Screenshots were being taken at each step, so the cause is not known.
+
+## Run of 2026-12-13, bench checks 2
+
+Bench 0.4.0, outdoors: the journal after `/reload` and seven screenshots. This run settles what the player's design had assumed.
+
+- **Radial wedge.** `SetRadialProgressBarPercent(p)` with `...StartOffset(s)` shows the share `p` of the disc starting `s` of a turn from the bottom (south) and running clockwise: `s` 0.25 is west, 0.5 north, 0.75 east. A start past the end of the turn wraps (60° across south drew whole). The values read back as set. `...EndOffset` cuts from the other end, `SetRotation` turns the cut with the texture, and vertex colour and alpha apply. A 120° wedge facing `f` degrees is `p = 1/3`, `s = (f + 180 - 60) / 360`: north, east, south and west all drew where their marks were.
+- **Axes with camera yaw 0, looking down.** Scene +x is up the screen (north) and +y is left (west): 10 units along x moved the projection 33.2 frame units up, along y the same to the left. An actor yaw of 0 points the head north, +90° west, 180° south: yaw is counter-clockwise seen from above, so a facing in degrees clockwise is `-rad(facing)`.
+- **Scale.** With 1.8 yd per scene unit the model was drawn where the map arithmetic put it (computed 159.0, 224.5; drawn 159.05, 225.2) and at 1 yd per unit it is visibly too small for the room. 1.8 stays.
+- **End of an animation.** The actor template's `OnAnimFinished` fired once in eight seconds: after 0.99 s for `182 DragonSpit` and 1.99 s for `180 DragonTail`. `GetAnimation` went on answering the same ID. So the event marks the end of the first play and is not repeated.
+- **Client art.** Atlases `UI-LFG-RoleIcon-Tank`, `-Healer`, `-DPS` (85x85) and `-RangedDPS` (70x70) draw as round role badges; `common-icon-checkmark` and `common-icon-redx` (25x25) as a green tick and a red cross; `Interface\TargetingFrame\UI-RaidTargetingIcon_8` as the skull.
+- **Fonts.** The stock `GameFontNormalLarge` uses `Fonts\FRIZQT___CYR.TTF` on this enUS client and shows Cyrillic, as ARIALN does.
+- **Spells.** `C_Spell.GetSpellInfo` gave the name and icon at once for 18435, 18500, 15847, 19633, 19983 and 1298428; descriptions arrived later (data not loaded at the first call). `GameTooltip:SetSpellByID(18435)` showed "45 yd range, 2 sec cast, ... in a cone in front of the caster".
+- **Map API.** `C_Map.GetMapInfo(248)` answers nothing and `GetMapWorldSize` 0 x 0: the map's size stays our own constant.
+- **Frame rate.** 57 to 80 FPS through these checks. The 14 to 18 at the end of the auto test just before came with the PlayerModel panel tilted and screenshots in progress; not chased.
+
 ## Open
 
-- How many scene units a yard of the lair is, to scale the model against the map (needs the room's size in yards).
 - The lair itself (instance ID 249): `ENCOUNTER_START` and `BOSS_KILL` there, and any behaviour during combat.
 - Whether addon messages pass inside an instance.
 - Which animations to use for Cleave and Wing Buffet (candidates by name: `16 AttackUnarmed`, `118 SpecialUnarmed`, `181 DragonStomp`, `125 ChannelCastOmni`).

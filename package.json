@@ -5,7 +5,7 @@
   "scripts": {
     "lint": "node tools/addon/lint.mjs",
     "build": "node tools/addon/build.mjs",
-    "test": "node tools/addon/smoke.mjs",
+    "test": "node tools/addon/unit.mjs && node tools/addon/smoke.mjs",
     "to-game": "node tools/addon/install.mjs",
     "quality": "pnpm lint && pnpm test && pnpm format:check",
     "format": "stylua apps libs tools && prettier --write .",

@@ -1,6 +1,12 @@
 // Assembles an app and the libs it depends on into a folder the game can load:
 // dist/apps/<app>/<AddonName>/ with the registry first, libs in dependency order, the app last.
-import { cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import path from 'node:path';
 import {
   ROOT,
@@ -8,6 +14,7 @@ import {
   appsFor,
   distOf,
   getProject,
+  isLua,
   loadOrder,
   loadProjects,
 } from './workspace.mjs';
@@ -36,14 +43,21 @@ export function build(appName) {
     path.join(import.meta.dirname, 'kernel.lua'),
     path.join(out, 'kernel.lua'),
   );
+  // Names declared in XML are global to the client, so each addon gets its own: @ADDON@ in XML
+  // becomes the addon's name, which Lua knows as the first value of `...`.
   const copy = (project, folder) => {
     for (const file of project.files) {
       const target = path.join(folder, file);
+      const from = path.join(ROOT, project.root, 'src', file);
       mkdirSync(path.dirname(path.join(out, target)), { recursive: true });
-      cpSync(
-        path.join(ROOT, project.root, 'src', file),
-        path.join(out, target),
-      );
+      if (isLua(file)) {
+        cpSync(from, path.join(out, target));
+      } else {
+        writeFileSync(
+          path.join(out, target),
+          readFileSync(from, 'utf8').replaceAll('@ADDON@', addon.name),
+        );
+      }
       listed.push(target);
     }
   };

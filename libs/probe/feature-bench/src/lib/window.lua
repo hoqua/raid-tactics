@@ -105,6 +105,7 @@ local function BuildScenePanel(window, modelPanel)
     end)
 
     local overlay = CreateFrame("Frame", nil, panel)
+    ui.overlay = overlay
     overlay:SetAllPoints(panel)
     overlay:SetFrameLevel(level + 6)
     local token = overlay:CreateTexture(nil, "ARTWORK")
@@ -182,11 +183,7 @@ local function BuildActionRow(window, above)
             "Пауза",
             70,
             function()
-                state.paused = not state.paused
-                ui.modelView:SetPaused(state.paused)
-                for _, actor in ipairs(ui.stage.actors) do
-                    actor:SetPaused(state.paused)
-                end
+                Bench.SetPaused(not state.paused)
             end,
         },
         {

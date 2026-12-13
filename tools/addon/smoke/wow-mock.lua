@@ -1,7 +1,11 @@
 -- A stand-in for the WoW client, enough to run an addon's code paths outside the game.
 -- Widgets expose the methods listed in the client dump and remember only what scenarios need.
 -- An API the mock does not know is nil, exactly as a misspelt one is in the client, so the call fails loudly.
-Mock = { frames = {}, timers = {}, now = 0, errors = {}, printed = {}, notes = {}, screenshots = 0 }
+Mock = { frames = {}, timers = {}, now = 0, errors = {}, printed = {}, notes = {}, screenshots = 0, templates = {} }
+-- templates the addon declares in its XML files
+for template in __templates:gmatch("[^\n]+") do
+    Mock.templates[template] = true
+end
 
 -- Lua 5.1 names the client has and the test VM (Lua 5.4) does not.
 unpack = table.unpack
@@ -104,10 +108,18 @@ function Methods:GetNumber()
     return tonumber(self.text) or 0
 end
 function Methods:CreateTexture()
-    return NewWidget("Texture")
+    local texture = NewWidget("Texture")
+    texture.parent = self
+    return texture
 end
-function Methods:CreateFontString()
-    return NewWidget("FontString")
+function Methods:CreateFontString(_, _, inherits)
+    local fontString = NewWidget("FontString")
+    fontString.parent = self
+    fontString.inherits = inherits
+    return fontString
+end
+function Methods:CreateLine()
+    return NewWidget("Line")
 end
 
 -- Texture
@@ -116,7 +128,15 @@ function Methods:SetTexture(file)
     return true
 end
 function Methods:GetTextureFileID()
-    return self.texture and 448070 or nil
+    -- a scenario may say the client has no map tiles
+    local missing = Mock.missingTiles and type(self.texture) == "string" and self.texture:find("WorldMap", 1, true)
+    return self.texture and not missing and 448070 or nil
+end
+function Methods:SetEnabled(enabled)
+    self.enabled = enabled
+end
+function Methods:SetAlpha(alpha)
+    self.alpha = alpha
 end
 
 -- PlayerModel
@@ -134,12 +154,66 @@ function Methods:HasAnimation(id)
 end
 
 -- ModelScene and its actors
-function Methods:CreateActor()
-    -- WidgetAPI lists the child returned by CreateActor as ModelSceneActor.
-    return NewWidget("ModelSceneActor")
+-- WidgetAPI lists the child returned by CreateActor as ModelSceneActor. As in the client, a template
+-- has to be declared in XML that the addon ships.
+function Methods:CreateActor(_, template)
+    if template and not Mock.templates[template] then error("CreateActor: unknown template " .. template) end
+    local actor = NewWidget("ModelSceneActor")
+    actor.template = template
+    return actor
+end
+function Methods:SetAnimation(id)
+    self.animation = id
+end
+function Methods:GetAnimation()
+    return self.animation
+end
+function Methods:SetYaw(yaw)
+    self.yaw = yaw
+end
+function Methods:SetCameraOrientationByYawPitchRoll(yaw, pitch)
+    self.cameraYaw, self.cameraPitch = yaw, pitch
+end
+
+-- Texture state that scenarios check
+function Methods:SetAtlas(atlas)
+    self.atlas = atlas
+end
+function Methods:SetRadialProgressBarPercent(percent)
+    self.radialPercent = percent
+end
+function Methods:GetRadialProgressBarPercent()
+    return self.radialPercent
+end
+function Methods:SetRadialProgressBarEndOffset(offset)
+    self.radialEnd = offset
+end
+function Methods:GetRadialProgressBarEndOffset()
+    return self.radialEnd
+end
+function Methods:SetRotation(radians)
+    self.rotation = radians
+end
+function Methods:SetTextColor(red, green, blue)
+    self.textColour = { red, green, blue }
+end
+function Methods:SetVertexColor(red, green, blue, alpha)
+    self.colour = { red, green, blue, alpha }
+end
+-- the last anchor of a region: enough to check where a mark was put
+function Methods:SetPoint(point, relativeTo, relativePoint, x, y)
+    self.point = { point, relativeTo, relativePoint, x, y }
+end
+function Methods:SetRadialProgressBarStartOffset(offset)
+    self.radialStart = offset
+end
+function Methods:GetRadialProgressBarStartOffset()
+    return self.radialStart
 end
 function Methods:SetModelByCreatureDisplayID(displayID)
     self.displayID = displayID
+    -- what the OnModelLoaded script of the addon's actor template does in the client
+    if self.template then self.templateScripts = true end
     return true
 end
 function Methods:IsLoaded()
@@ -155,6 +229,9 @@ end
 function Methods:GetPosition()
     local position = self.position or { 0, 0, 0 }
     return position[1], position[2], position[3]
+end
+function Methods:SetCameraPosition(x, y, z)
+    self.cameraPosition = { x, y, z }
 end
 function Methods:GetCameraPosition()
     return 0, 0, 0
@@ -180,9 +257,17 @@ NewWidget = function(kind)
     return widget
 end
 
+-- Makes one method of a widget type raise, for scenarios about a client that refuses a call.
+function Mock.Refuse(kind, method)
+    widgetMetas[kind].__index[method] = function()
+        error(method .. " refused")
+    end
+end
+
 function CreateFrame(kind, name, parent, template)
     if not widgetMetas[kind] then error("CreateFrame: unknown widget type: " .. tostring(kind)) end
     local frame = NewWidget(kind)
+    frame.parent = parent
     if template and template:find("BasicFrameTemplate", 1, true) then frame.TitleText = NewWidget("FontString") end
     if name then _G[name] = frame end
     return frame
@@ -227,6 +312,9 @@ end
 function IsShiftKeyDown()
     return false
 end
+function CreateAtlasMarkup(atlas, width, height)
+    return ("|A:%s:%s:%s|a"):format(atlas, height, width)
+end
 function GetFramerate()
     return 60
 end
@@ -245,7 +333,58 @@ C_Map = {
     GetBestMapForUnit = function()
         return 1423
     end,
+    -- no dungeon maps on WoW Forever, as far as its data tables show
+    GetMapInfo = function() end,
+    GetMapWorldSize = function() end,
 }
+
+-- Item icons by item ID; an item the scenario did not name has none.
+C_Item = {
+    GetItemIconByID = function(itemID)
+        return Mock.itemIcons[itemID]
+    end,
+}
+
+C_Texture = {
+    GetAtlasInfo = function(atlas)
+        if Mock.missingAtlases[atlas] then return nil end
+        return { width = 64, height = 64 }
+    end,
+}
+
+-- Spell data as the client holds it: names and icons at once, descriptions only after a request.
+C_Spell = {
+    GetSpellInfo = function(spellID)
+        local known = Mock.spells[spellID]
+        if known ~= nil then return known or nil end
+        return { name = "Spell " .. spellID, iconID = 136243, castTime = 2000, minRange = 0, maxRange = 45 }
+    end,
+    RequestLoadSpellData = function(spellID)
+        C_Timer.After(1, function()
+            Mock.loadedSpells[spellID] = true
+        end)
+    end,
+    IsSpellDataCached = function(spellID)
+        return Mock.loadedSpells[spellID] == true
+    end,
+    GetSpellDescription = function(spellID)
+        return Mock.loadedSpells[spellID] and "Deals damage." or ""
+    end,
+}
+
+function GetTime()
+    return Mock.now
+end
+
+GameTooltip = NewWidget("GameTooltip")
+GameTooltip.shown = false
+-- comes from a Blizzard Lua mixin in the real client, not from the widget type
+function GameTooltip:SetSpellByID(spellID)
+    self.spellID = spellID
+end
+function GameTooltip:NumLines()
+    return self.spellID and 3 or 0
+end
 
 C_Timer = {}
 function C_Timer.After(seconds, callback)
@@ -268,12 +407,20 @@ end
 ------------------------------------------------------------
 -- What scenarios drive
 ------------------------------------------------------------
+-- Atlases the client is to report as absent, by name, and spells whose data has arrived.
+Mock.missingAtlases = {}
+Mock.loadedSpells = {}
+Mock.itemIcons = {}
+-- What the client answers about a spell, by ID: a table, or false for a spell it does not know.
+-- Any other spell is a 45 yd, 2 s cast named "Spell <ID>".
+Mock.spells = {}
 -- Animations a loaded model reports.
 Mock.animations = { [0] = true, [4] = true, [100] = true, [180] = true, [182] = true, [229] = true }
 
 -- Loads the addon's files in .toc order, each with the addon name and the shared table, as the client does.
 function Mock.Load(addon, files, read)
     local ns = {}
+    Mock.ns = ns -- for a scenario that must hand a library its own data
     for _, file in ipairs(files) do
         local chunk, err = load(read(file), "@" .. file)
         if not chunk then
@@ -320,15 +467,32 @@ function Mock.Advance(seconds)
         end
         for index = 1, #Mock.frames do
             local frame = Mock.frames[index]
-            if frame.scripts.OnUpdate then Protected("OnUpdate", frame.scripts.OnUpdate, frame, 0.05) end
+            -- as in the client, a frame that is hidden, or inside a hidden one, gets no OnUpdate
+            if frame.scripts.OnUpdate and Mock.Visible(frame) then
+                Protected("OnUpdate", frame.scripts.OnUpdate, frame, 0.05)
+            end
         end
     end
+end
+
+-- Whether a widget and everything it sits in is shown.
+function Mock.Visible(widget)
+    while widget do
+        if not widget.shown then return false end
+        widget = widget.parent
+    end
+    return true
 end
 
 -- Clicks the button with this text; fails if there is none.
 function Mock.Click(text)
     for _, frame in ipairs(Mock.frames) do
         if frame.kind == "Button" and frame.text == text and frame.scripts.OnClick then
+            -- as in the client, a disabled button does not click
+            if frame.enabled == false then
+                Mock.errors[#Mock.errors + 1] = 'button "' .. text .. '" is disabled'
+                return
+            end
             Protected("click " .. text, frame.scripts.OnClick, frame, "LeftButton")
             return
         end

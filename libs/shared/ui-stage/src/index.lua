@@ -1,9 +1,12 @@
 -- A ModelScene with an orbit camera: several 3D actors, a camera that can look straight down,
 -- and projection of scene points to the screen so that 2D marks can follow the models.
--- Every client call here was seen working on WoW Forever build 71346, so none is wrapped:
--- a call that fails raises, and the caller's entry point reports it.
-local _, ns = ...
+-- Every client call here was seen working on WoW Forever build 71346, so none is wrapped: a call
+-- that fails raises, and the caller's entry point reports it.
+local ADDON, ns = ...
 local Stage = ns.lib("shared-ui-stage")
+
+-- declared in src/lib/actor.xml; the build puts the addon's name into it
+local ACTOR_TEMPLATE = ADDON .. "StageActorTemplate"
 
 local methods = {}
 
@@ -35,13 +38,23 @@ function methods:Fit(factor)
     camera.dist = self.size * factor / (2 * math.tan(camera.fov / 2) * shorterShare)
 end
 
+local function Ignore() end
+
 -- Adds a creature by display ID. Returns the actor and whether the client accepted the ID.
--- The model loads later: see WhenLoaded.
+-- The model loads later: see WhenLoaded. The actor is made from our XML template, which is what lets
+-- it report the end of an animation (see OnAnimationEnd).
 function methods:AddActor(displayID)
-    local actor = self.frame:CreateActor()
+    local actor = self.frame:CreateActor(nil, ACTOR_TEMPLATE)
+    actor.OnAnimFinished = Ignore
     local accepted = actor:SetModelByCreatureDisplayID(displayID, false)
     self.actors[#self.actors + 1] = actor
     return actor, accepted
+end
+
+-- Sets what runs when an animation of the actor ends: handler(actor), or nil for nothing. The client
+-- reports the end of the first play only; the animation itself goes on repeating.
+function methods:OnAnimationEnd(actor, handler)
+    actor.OnAnimFinished = handler or Ignore
 end
 
 -- Calls onDone(loaded, seconds) once: when the actor's model is ready, or after `timeout` seconds.

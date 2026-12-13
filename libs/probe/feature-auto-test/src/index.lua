@@ -78,26 +78,25 @@ local STEPS = {
 
 local running, saved = false, 0
 local watcher
+local name, steps, onDone -- the run in progress
 
 local function Finish()
     running = false
-    Bench.SetFloor(false)
     Log.Write(
-        "== Автотест закончен: снимков сохранено %s из %s. Набери /reload ==",
+        "== %s закончен: снимков сохранено %s из %s. Набери /reload ==",
+        name,
         saved,
-        #STEPS
+        #steps
     )
-    Bench.SetHint(
-        "Автотест закончен. Набери /reload, чтобы журнал сохранился."
-    )
+    Bench.SetHint(name .. " закончен. Набери /reload, чтобы журнал сохранился.")
+    onDone()
 end
 
 local RunStep
 
 -- Records the view and takes the screenshot of a step, then moves on.
 local function Capture(index)
-    local step = STEPS[index]
-    Log.Write("-- шаг %s: %s --", index, step[1])
+    Log.Write("-- шаг %s: %s --", index, steps[index][1])
     -- a step whose record failed still gets its screenshot, and the journal says which record is missing
     local okView, viewError = pcall(Bench.LogView)
     if not okView then Log.Write("  ! шаг %s: вид не записан: %s", index, viewError) end
@@ -106,33 +105,35 @@ local function Capture(index)
     -- the screenshot is taken at the end of the frame; the pause also keeps file names a second apart
     C_Timer.After(
         0.9,
-        Log.Guard("автотест", function()
+        Log.Guard(name, function()
             RunStep(index + 1)
         end)
     )
 end
 
 RunStep = function(index)
-    local step = STEPS[index]
+    local step = steps[index]
     if not step then return Finish() end
     -- a step that fails is reported and the run goes on: the other views are still worth having
     local ok, err = pcall(step[2])
     if not ok then Log.Write("  ! шаг %s упал: %s", index, err) end
-    Bench.SetHint(("АВТОТЕСТ, шаг %d из %d: %s"):format(index, #STEPS, step[1]))
+    Bench.SetHint(("%s, шаг %d из %d: %s"):format(name, index, #steps, step[1]))
     C_Timer.After(
         step[3] or 1.1,
-        Log.Guard("автотест", function()
+        Log.Guard(name, function()
             Capture(index)
         end)
     )
 end
 
--- Starts the run unless one is going or the models have not loaded yet.
-function AutoTest.Run()
+-- Plays a list of steps, each { title, action, seconds to wait before the screenshot (default 1.1) },
+-- and calls whenDone() after the last. Does nothing while a run is going or before the models have loaded.
+function AutoTest.Play(runName, runSteps, whenDone)
     if running then return end
     if not Bench.IsReady() then
         Log.Write(
-            "! автотест: модели ещё не загружены, подожди пару секунд и нажми снова"
+            "! %s: модели ещё не загружены, подожди пару секунд и нажми снова",
+            runName
         )
         return
     end
@@ -150,6 +151,14 @@ function AutoTest.Run()
         end)
     end
     running, saved = true, 0
-    Log.Write("== Автотест: %s шагов, на каждом снимок экрана ==", #STEPS)
+    name, steps, onDone = runName, runSteps, whenDone
+    Log.Write("== %s: %s шагов, на каждом снимок экрана ==", name, #steps)
     RunStep(1)
+end
+
+-- The bench's own tour of views and animations.
+function AutoTest.Run()
+    AutoTest.Play("Автотест", STEPS, function()
+        Bench.SetFloor(false)
+    end)
 end

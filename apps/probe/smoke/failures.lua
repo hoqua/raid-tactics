@@ -28,5 +28,5 @@ ExpectLine("camera refused")
 -- the scene never became ready, so the auto test must refuse to start and take no screenshots
 Mock.Click("Автотест (снимки)")
 Mock.Advance(5)
-ExpectLine("автотест: модели ещё не загружены")
+ExpectLine("! Автотест: модели ещё не загружены")
 Mock.Expect(Mock.screenshots == 0, "no screenshots without loaded models, got " .. Mock.screenshots)

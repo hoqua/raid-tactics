@@ -1,0 +1,16 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.blizzard.com/wow/ui/
+UI.xsd">
+	<!-- A scene actor takes scripts only from a template, not from Lua. This one hands the end of an
+	     animation to the actor's own OnAnimFinished, which the stage sets (see index.lua). -->
+	<Actor name="@ADDON@StageActorTemplate" virtual="true">
+		<Scripts>
+			<!-- proof that the client runs this template's scripts at all -->
+			<OnModelLoaded>
+				self.templateScripts = true
+			</OnModelLoaded>
+			<OnAnimFinished>
+				self:OnAnimFinished()
+			</OnAnimFinished>
+		</Scripts>
+	</Actor>
+</Ui>
