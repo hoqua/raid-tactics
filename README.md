@@ -1,0 +1,41 @@
+# Raid Tactics
+
+A World of Warcraft addon for WoW Forever that explains raid boss tactics inside the game: a top-down arena, the boss as a 3D model, role tokens that move, danger zones, phase tabs and short DO / DON'T captions.
+
+So far the repository holds the test bench (`TacticsProbe`) that checks in the game what the tactics player can be built on, and the shared libraries the player will reuse. See [what the bench found](docs/FINDINGS.md).
+
+## Run
+
+Requires Node.js 24 LTS (see `.nvmrc`) and pnpm 10.15; Node runs only the tools. Nothing here launches the game.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm to-game probe        # builds TacticsProbe and copies it into the game's AddOns folder
+```
+
+The AddOns folder defaults to the macOS WoW Forever install; override it in `.local.env` (see [`.local.env.example`](.local.env.example)). `to-game` replaces only a folder it created itself; over a hand-made folder add `--force`.
+
+In the game: `/reload` picks up changed Lua, but new files or a changed `.toc` need a full client restart. Then `/tprobe`.
+
+## Structure
+
+- `apps/probe`: the `TacticsProbe` addon. Its `.toc` header, the entry point `src/main.lua` (settings, saved variables, slash command) and the scenarios for the mock client in `smoke/`.
+- `libs/shared`: what the tactics player will reuse. `ui-stage` is a ModelScene with an orbit camera and 3D-to-screen projection, `ui-map-view` and `data-access-map-art` the client's own map tiles, `ui-kit` small widgets, `utils-log` the journal every app reports through.
+- `libs/probe`: the bench itself. `feature-bench` is the window and what it measures, `feature-auto-test` walks the bench through every view and takes screenshots, `ui-model-view` is a PlayerModel, which the bench uses to list a model's animations (a ModelScene actor cannot).
+- `tools/addon`: build, install, lint and the mock client. `tools/wow-api` holds the list of names the WoW Forever client exposes.
+
+A library is `libs/<scope>/<type>-<name>` with `src/index.lua` as its entry point and optional `src/lib/*.lua`. There is no config per library: its name, scope and type come from the folder, and its dependencies from the code. Lua has no imports, so files find each other through a small registry: `ns.lib("name")` is the library's own table, `ns.use("name")` another library's. The build follows the `ns.use` calls from an app, copies the app and everything it reaches into one addon folder, and writes the file list of the `.toc` in dependency order.
+
+## Verify
+
+```sh
+pnpm quality              # lint, mock-client run of every app, formatting
+pnpm lint                 # or: pnpm lint shared-ui-stage
+pnpm test                 # builds every app and runs its scenario in the mock client
+pnpm test probe --verbose # one app, printing the addon's journal
+pnpm build                # dist/apps/<app>/<AddonName>/
+pnpm format               # StyLua for Lua, Prettier for the rest
+pnpm api:fetch            # refresh the client's API list after a game patch
+```
+
+Lint checks syntax, module boundaries, members used across libraries, globals, widget methods, events and frame templates against the client's API list. The mock-client run loads the built addon into a Lua VM whose widgets have exactly the methods the real client gives each widget type, and plays the app's scenarios, including one where the client refuses calls. Neither shows how anything looks in the game; that is checked by a person, by running the addon and reading its journal and screenshots.
