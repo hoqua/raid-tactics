@@ -1,0 +1,168 @@
+-- A picture is everything the board shows at one moment:
+--   { boss = { x, y, facing },
+--     tokens = { { id, role, label, order, x, y, alpha }, ... },   in drawing order
+--     zones = { { id, shape, x, y, radius, facing, arc, alpha }, ... },   facing and arc: cones only
+--     labels = { { id, text, tone, x, y, alpha }, ... } }
+-- A step of a guide is one picture, or one per ability when it is shown with an ability picked out;
+-- the player shows the blend of two while it moves from one to another.
+local _, ns = ...
+local Guide = ns.lib("tactics-domain-guide")
+
+-- how much of a zone stays while another ability is the one picked out
+local DIMMED = 0.3
+
+-- The picture of one step of a loaded guide. With `abilityIndex`, the zone of that ability of the
+-- step is at full strength and the step's other zones are dimmed.
+function Guide.Picture(guide, sceneIndex, stepIndex, abilityIndex)
+    local scene = guide.scenes[sceneIndex]
+    local step = scene and scene.steps[stepIndex]
+    if not step then
+        error(("no step %s in scene %s of guide %s"):format(tostring(stepIndex), tostring(sceneIndex), guide.id), 2)
+    end
+    local ability = step.abilities[abilityIndex]
+    if abilityIndex and not ability then
+        error(("no ability %s in step %s of scene %s"):format(tostring(abilityIndex), stepIndex, sceneIndex), 2)
+    end
+    local picture = {
+        boss = { x = step.boss.x, y = step.boss.y, facing = step.boss.facing },
+        tokens = {},
+        zones = {},
+        labels = {},
+    }
+    for order, token in ipairs(guide.tokens) do
+        local place = step.tokens[token.id]
+        if place then
+            table.insert(picture.tokens, {
+                id = token.id,
+                role = token.role,
+                label = token.label,
+                order = order,
+                x = place.x,
+                y = place.y,
+                alpha = 1,
+            })
+        end
+    end
+    for _, zone in ipairs(step.zones) do
+        table.insert(picture.zones, {
+            id = zone.id,
+            shape = zone.shape,
+            x = zone.x,
+            y = zone.y,
+            radius = zone.radius,
+            facing = zone.facing,
+            arc = zone.arc,
+            alpha = (not ability or ability.zone == zone.id) and 1 or DIMMED,
+        })
+    end
+    for _, label in ipairs(step.labels) do
+        table.insert(picture.labels, {
+            id = label.id,
+            text = label.text,
+            tone = label.tone,
+            x = label.x,
+            y = label.y,
+            alpha = 1,
+        })
+    end
+    return picture
+end
+
+local function Mix(from, to, share)
+    return from + (to - from) * share
+end
+
+-- Turns the short way round: 350 to 10 passes through 0. The ends are exact.
+local function MixFacing(from, to, share)
+    if share <= 0 then return from end
+    if share >= 1 then return to end
+    local turn = (to - from + 180) % 360 - 180
+    return (from + turn * share) % 360
+end
+
+local function Copy(entry, alpha)
+    local copy = {}
+    for key, value in pairs(entry) do
+        copy[key] = value
+    end
+    copy.alpha = alpha
+    return copy
+end
+
+-- A token or a label: it keeps what the new one says and moves from the old place.
+local function MoveMark(old, new, share)
+    local mark = Copy(new, Mix(old.alpha, new.alpha, share))
+    mark.x, mark.y = Mix(old.x, new.x, share), Mix(old.y, new.y, share)
+    return mark
+end
+
+local function MoveZone(old, new, share)
+    local zone = Copy(new, Mix(old.alpha, new.alpha, share))
+    zone.x, zone.y = Mix(old.x, new.x, share), Mix(old.y, new.y, share)
+    zone.radius = Mix(old.radius, new.radius, share)
+    if new.shape == "cone" then
+        zone.facing = MixFacing(old.facing, new.facing, share)
+        zone.arc = Mix(old.arc, new.arc, share)
+    end
+    return zone
+end
+
+local function MarkKey(mark)
+    return mark.id
+end
+
+-- A cone and a circle are different things even under one id: one fades out as the other fades in.
+local function ZoneKey(zone)
+    return zone.shape .. ":" .. zone.id
+end
+
+local function ByOrder(first, second)
+    return first.order < second.order
+end
+
+-- Pairs the entries of two lists by key. What is in both moves; what is only in `to` appears in
+-- place; what is only in `from` fades in place. Nothing invisible is kept.
+local function BlendList(from, to, share, key, move)
+    local result, before = {}, {}
+    for _, entry in ipairs(from) do
+        before[key(entry)] = entry
+    end
+    local function Add(entry)
+        if entry.alpha > 0 then table.insert(result, entry) end
+    end
+    for _, entry in ipairs(to) do
+        local old = before[key(entry)]
+        if old then
+            before[key(entry)] = nil
+            Add(move(old, entry, share))
+        else
+            Add(Copy(entry, entry.alpha * share))
+        end
+    end
+    for _, entry in ipairs(from) do
+        if before[key(entry)] then Add(Copy(entry, entry.alpha * (1 - share))) end
+    end
+    return result
+end
+
+-- The picture `progress` of the way from one picture to another: 0 gives `from` itself, 1 gives `to`.
+-- Movement eases in and out. A blended picture can itself be the `from` of the next blend, which is
+-- how a step change in the middle of a move continues from what is on screen.
+function Guide.Blend(from, to, progress)
+    local clamped = math.max(0, math.min(1, progress))
+    -- a mark that changes its words takes the new ones as soon as it moves, not before
+    if clamped == 0 then return from end
+    local share = clamped * clamped * (3 - 2 * clamped)
+    local picture = {
+        boss = {
+            x = Mix(from.boss.x, to.boss.x, share),
+            y = Mix(from.boss.y, to.boss.y, share),
+            facing = MixFacing(from.boss.facing, to.boss.facing, share),
+        },
+        tokens = BlendList(from.tokens, to.tokens, share, MarkKey, MoveMark),
+        zones = BlendList(from.zones, to.zones, share, ZoneKey, MoveZone),
+        labels = BlendList(from.labels, to.labels, share, MarkKey, MoveMark),
+    }
+    table.sort(picture.tokens, ByOrder)
+    return picture
+end

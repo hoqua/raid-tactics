@@ -1,0 +1,7 @@
+## Interface: 16001
+## Title: DontWipe
+## Notes: Boss tactics shown in the game, step by step: where to stand and what to avoid. Open with /tactics
+## Version: 0.1.0
+## SavedVariables: DontWipeDB
+## IconTexture: Interface\Icons\INV_Misc_Head_Dragon_Black
+## AddonCompartmentFunc: DontWipe_Toggle

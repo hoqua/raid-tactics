@@ -1,0 +1,132 @@
+-- Draws the 2D part of a picture: danger zones on one frame, role tokens and labels on another, so
+-- that the caller can put the 3D scene between them (zones lie on the floor, the rest is above the boss).
+-- A picture is the plain table described in tactics-domain-guide (yards from the arena centre, x east,
+-- y north, angles clockwise from north); this library knows only its shape, not where it comes from.
+local _, ns = ...
+local Board = ns.lib("tactics-ui-board")
+
+local Kit = ns.use("shared-ui-kit")
+
+local TOKEN_SIZE = 30
+-- the client's round role badges (seen in game)
+local ROLE_ATLASES = {
+    tank = "UI-LFG-RoleIcon-Tank",
+    melee = "UI-LFG-RoleIcon-DPS",
+    ranged = "UI-LFG-RoleIcon-RangedDPS",
+    healer = "UI-LFG-RoleIcon-Healer",
+}
+local ZONE_COLOUR = { 1, 0.2, 0.15 }
+local ZONE_ALPHA = 0.4
+local LABEL_COLOURS = { note = { 0.9, 0.9, 0.85 }, danger = { 1, 0.35, 0.3 } }
+
+local methods = {}
+
+-- Cuts a disc down to a wedge of `arc` degrees whose middle points at `facing`, with the client's
+-- radial bar: offsets are fractions of a turn from the bottom, clockwise (seen in game).
+local function CutWedge(texture, facing, arc)
+    texture:SetRadialProgressBarStartOffset(((facing + 180 - arc / 2) / 360) % 1)
+    texture:SetRadialProgressBarPercent(arc / 360)
+end
+
+local function Disc(frame, layer)
+    local disc = frame:CreateTexture(nil, layer)
+    disc:SetTexture(Kit.CIRCLE)
+    return disc
+end
+
+-- One widget per id, made on first use and hidden while its id is not in the picture.
+local function Sweep(pool, seen)
+    for id, widget in pairs(pool) do
+        if not seen[id] then widget:Hide() end
+    end
+end
+
+local function DrawZones(board, zones, pixelsPerYard)
+    local seen = {}
+    for _, zone in ipairs(zones) do
+        -- a cone and a circle never share a texture: a radial bar once set stays on it
+        local id = zone.shape .. ":" .. zone.id
+        local disc = board.zones[id]
+        if not disc then
+            disc = Disc(board.floor, "ARTWORK")
+            disc:SetVertexColor(ZONE_COLOUR[1], ZONE_COLOUR[2], ZONE_COLOUR[3])
+            board.zones[id] = disc
+        end
+        seen[id] = true
+        local size = 2 * zone.radius * pixelsPerYard
+        disc:SetSize(size, size)
+        disc:ClearAllPoints()
+        disc:SetPoint("CENTER", board.floor, "CENTER", zone.x * pixelsPerYard, zone.y * pixelsPerYard)
+        disc:SetAlpha(ZONE_ALPHA * zone.alpha)
+        if zone.shape == "cone" then CutWedge(disc, zone.facing, zone.arc) end
+        disc:Show()
+    end
+    Sweep(board.zones, seen)
+end
+
+local function DrawTokens(board, tokens, pixelsPerYard)
+    local seen = {}
+    for _, token in ipairs(tokens) do
+        local widget = board.tokens[token.id]
+        if not widget then
+            -- a frame of its own, so that badge and label fade together
+            widget = CreateFrame("Frame", nil, board.top)
+            widget:SetSize(TOKEN_SIZE, TOKEN_SIZE)
+            widget.badge = widget:CreateTexture(nil, "ARTWORK")
+            widget.badge:SetAllPoints(widget)
+            widget.badge:SetAtlas(ROLE_ATLASES[token.role])
+            widget.label = Kit.Label(widget, token.label, 11)
+            widget.label:SetPoint("TOP", widget, "BOTTOM", 0, -1)
+            board.tokens[token.id] = widget
+        end
+        seen[token.id] = true
+        widget:ClearAllPoints()
+        widget:SetPoint("CENTER", board.top, "CENTER", token.x * pixelsPerYard, token.y * pixelsPerYard)
+        widget:SetAlpha(token.alpha)
+        widget:Show()
+    end
+    Sweep(board.tokens, seen)
+end
+
+local function DrawLabels(board, labels, pixelsPerYard)
+    local seen = {}
+    for _, label in ipairs(labels) do
+        local text = board.labels[label.id]
+        if not text then
+            text = Kit.Label(board.top, "", 11)
+            text:SetFont(Kit.FONT, 11, "OUTLINE")
+            board.labels[label.id] = text
+        end
+        seen[label.id] = true
+        local colour = LABEL_COLOURS[label.tone]
+        text:SetText(label.text)
+        text:SetTextColor(colour[1], colour[2], colour[3])
+        text:ClearAllPoints()
+        text:SetPoint("CENTER", board.top, "CENTER", label.x * pixelsPerYard, label.y * pixelsPerYard)
+        text:SetAlpha(label.alpha)
+        text:Show()
+    end
+    Sweep(board.labels, seen)
+end
+
+-- Shows the picture's zones, tokens and labels at `pixelsPerYard`, with the arena centre at the centre of the
+-- board's frames. Meant to be called every frame of a move: widgets are reused by id.
+function methods:Draw(picture, pixelsPerYard)
+    DrawZones(self, picture.zones, pixelsPerYard)
+    DrawTokens(self, picture.tokens, pixelsPerYard)
+    DrawLabels(self, picture.labels, pixelsPerYard)
+end
+
+-- The caller places `board.floor` and `board.top` over the same rectangle and orders them around
+-- its scene; both clip what falls outside.
+function Board.Create(parent)
+    local board = { zones = {}, tokens = {}, labels = {} }
+    board.floor = CreateFrame("Frame", nil, parent)
+    board.floor:SetClipsChildren(true)
+    board.top = CreateFrame("Frame", nil, parent)
+    board.top:SetClipsChildren(true)
+    for name, method in pairs(methods) do
+        board[name] = method
+    end
+    return board
+end
