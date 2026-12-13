@@ -75,5 +75,8 @@ With its questions answered, the bench was cut down on 2026-12-13 to what the ne
 - The lair itself (instance ID 249): `ENCOUNTER_START` and `BOSS_KILL` there, and any behaviour during combat.
 - Whether addon messages pass inside an instance.
 - How the animations chosen by name look: `181 DragonStomp` for Wing Buffet and `16 AttackUnarmed` for Cleave (other candidates: `118 SpecialUnarmed`, `125 ChannelCastOmni`).
-- Everything the player shows after its first four screenshots: the window with the ability card and the preparation list, `C_Item.GetItemIconByID`, the `castTime` and `maxRange` fields of `C_Spell.GetSpellInfo`.
+- Everything the player shows after its first four screenshots: the window with the ability card and the preparation list, `C_Item.GetItemIconByID`, the `castTime` and `maxRange` fields of `C_Spell.GetSpellInfo`. The ability card with facts and a description was seen once, for Wing Buffet.
+- The window's tabs: `PanelTabButtonTemplate` with `PanelTemplates_SetNumTabs` and `PanelTemplates_SetTab`, tabs named `<window>Tab<n>` and sized by the template itself. They are called directly; until a run in the game shows them working, a refusal stops the window from opening and is written to the journal.
+- `SetMaxLines` cutting long text, `SetClampRectInsets` keeping the tabs on screen, and whether an empty label takes no height (a step without DON'T lines, a card without facts).
+- The picture after the rework: the map at 0.55, a zone at 0.78, tokens of 24 with a tank's name beside its badge. The breath's 45 yd cone still runs through the north wall, 5 yd further than before she was moved to stand 10 yd from it.
 - For the Onyxia guide, most important first: the tank spot and her distance from the wall; where Lair Guards spawn, how many and how often; whether the 120° cones match what players see; whether ranged stand on one side or both; lift-off and landing spots; phase thresholds.

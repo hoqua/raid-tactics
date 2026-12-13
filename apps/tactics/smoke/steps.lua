@@ -77,11 +77,14 @@ local actor = Mock.Widgets("ModelSceneActor")[1]
 -- a guide with a preparation list opens on it: the scene is hidden and its clock stands still
 local sceneView, prepView
 for _, frame in ipairs(Mock.Widgets("Frame")) do
-    if frame.scripts.OnUpdate then sceneView = frame end
-    if frame.width == 796 and frame.height == 480 then prepView = frame end
+    if frame.scripts.OnUpdate then
+        sceneView = frame
+    elseif frame.width == 796 and frame.height == 532 then
+        prepView = frame
+    end
 end
 Mock.Expect(prepView and prepView.shown and not sceneView.shown, "the player should open on the preparation list")
-Mock.Expect(Button("PREP").enabled == false and Button("PHASE 1").enabled == true, "PREP is the tab on show")
+Mock.Expect(Button("Prep").enabled == false and Button("PHASE 1").enabled == true, "Prep is the tab on show")
 local amulet, aura, third = Label("The amulet."), Label("The aura."), Label("THIRD")
 local function IconOf(label)
     return label.point and label.point[2] or {}
@@ -119,7 +122,7 @@ C_Timer.After(0.7, function()
 end)
 Mock.Click("PHASE 1")
 Mock.Expect(sceneView.shown and not prepView.shown, "a phase tab should show the scene")
-Mock.Expect(Button("PREP").enabled == true and Button("PHASE 1").enabled == false, "PHASE 1 is the tab on show")
+Mock.Expect(Button("Prep").enabled == true and Button("PHASE 1").enabled == false, "PHASE 1 is the tab on show")
 Mock.Expect(actor.animation == 100, "she should be in the step's idle animation while things move")
 Mock.Advance(1.5)
 Mock.Expect(Mock.Journal():find("шаг 1 из сцены 1 показан", 1, true), "the first step should arrive")
@@ -139,12 +142,18 @@ Mock.Expect(actor.animation == 182, "the ability's animation should play on arri
 actor:OnAnimFinished()
 Mock.Expect(actor.animation == 100, "she should return to the step's idle animation")
 -- an ability without an animation leaves her in the idle one
-Mock.Advance(4.5)
+local picks = {}
+for _, button in ipairs(Mock.Widgets("Button")) do
+    if button.selected and Mock.Visible(button) then picks[#picks + 1] = button end
+end
+picks[2].scripts.OnClick(picks[2], "LeftButton")
+Mock.Advance(0.5)
 Mock.Expect(actor.animation == 100, "an ability without an animation should not start one")
 actor:OnAnimFinished()
 Mock.Expect(actor.animation == 100, "and the idle animation's end is not handled")
-Mock.Advance(4.5)
-Mock.Expect(actor.animation == 182, "the first ability's animation should play again on its next turn")
+picks[1].scripts.OnClick(picks[1], "LeftButton")
+Mock.Advance(0.5)
+Mock.Expect(actor.animation == 182, "the first ability's animation should play again when it is picked again")
 
 -- leaving in the middle of an animation: its end, arriving during the move, must change nothing
 Mock.Click(">")
@@ -188,11 +197,11 @@ Label("Spell 5")
 Label("Instant")
 
 -- and back to the list: every phase tab can be clicked again
-Mock.Click("PREP")
-Mock.Expect(prepView.shown and not sceneView.shown, "PREP should show the list again")
+Mock.Click("Prep")
+Mock.Expect(prepView.shown and not sceneView.shown, "Prep should show the list again")
 Mock.Expect(
-    Button("PREP").enabled == false and Button("PHASE 1").enabled == true and Button("PHASE 2").enabled == true,
-    "PREP is the tab on show again"
+    Button("Prep").enabled == false and Button("PHASE 1").enabled == true and Button("PHASE 2").enabled == true,
+    "Prep is the tab on show again"
 )
 
 Mock.ExpectNoFailures()

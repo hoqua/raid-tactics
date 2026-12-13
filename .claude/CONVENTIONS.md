@@ -15,6 +15,7 @@
 - **Avoid unnecessary code.** No redundant logic, dead code, speculative features, or unnecessary dependencies.
 - **Prioritize correctness and maintainability.** Never sacrifice long-term code quality for short-term convenience.
 - **Be pragmatic.** Do not introduce patterns, layers, or technologies without a concrete benefit.
+- **No hacks.** No workarounds, tricks or reinvented wheels: use what the client and the repo already give, the way they are meant to be used. If only a hack would do, stop and ask the owner; it goes in only with their approval, and the comment beside it says so.
 
 The best code is simple, strict, clean, cohesive, loosely coupled, composable, idiomatic, and easy to maintain. Architecture should reduce complexity, not introduce it.
 

@@ -62,6 +62,9 @@ end
 function Methods:SetShown(shown)
     self.shown = shown and true or false
 end
+function Methods:GetName()
+    return self.name
+end
 function Methods:IsShown()
     return self.shown
 end
@@ -216,6 +219,7 @@ function CreateFrame(kind, name, parent, template)
     local frame = NewWidget(kind)
     frame.parent = parent
     if template and template:find("BasicFrameTemplate", 1, true) then frame.TitleText = NewWidget("FontString") end
+    frame.name = name
     if name then _G[name] = frame end
     return frame
 end
@@ -252,6 +256,15 @@ function GetScreenWidth()
 end
 function GetScreenHeight()
     return 1200
+end
+-- The client's tabs: the one selected is disabled, as its template shows it; the rest click.
+function PanelTemplates_SetNumTabs(frame, count)
+    frame.numTabs = count
+end
+function PanelTemplates_SetTab(frame, id)
+    for index = 1, frame.numTabs do
+        _G[frame.name .. "Tab" .. index]:SetEnabled(index ~= id)
+    end
 end
 function CreateAtlasMarkup(atlas, width, height)
     return ("|A:%s:%s:%s|a"):format(atlas, height, width)
@@ -393,10 +406,10 @@ function Mock.Visible(widget)
     return true
 end
 
--- Clicks the button with this text; fails if there is none.
+-- Clicks the button on show with this text; fails if there is none.
 function Mock.Click(text)
     for _, frame in ipairs(Mock.frames) do
-        if frame.kind == "Button" and frame.text == text and frame.scripts.OnClick then
+        if frame.kind == "Button" and frame.text == text and frame.scripts.OnClick and Mock.Visible(frame) then
             -- as in the client, a disabled button does not click
             if frame.enabled == false then
                 Mock.errors[#Mock.errors + 1] = 'button "' .. text .. '" is disabled'
@@ -406,7 +419,7 @@ function Mock.Click(text)
             return
         end
     end
-    Mock.errors[#Mock.errors + 1] = 'no button "' .. text .. '"'
+    Mock.errors[#Mock.errors + 1] = 'no button "' .. text .. '" on show'
 end
 
 -- Clicks every button, scrolls every frame that listens to the wheel, and types into every edit box.

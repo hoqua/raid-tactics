@@ -7,7 +7,7 @@ local Board = ns.lib("tactics-ui-board")
 
 local Kit = ns.use("shared-ui-kit")
 
-local TOKEN_SIZE = 30
+local TOKEN_SIZE = 24
 -- the client's round role badges (seen in game)
 local ROLE_ATLASES = {
     tank = "UI-LFG-RoleIcon-Tank",
@@ -15,8 +15,9 @@ local ROLE_ATLASES = {
     ranged = "UI-LFG-RoleIcon-RangedDPS",
     healer = "UI-LFG-RoleIcon-Healer",
 }
-local ZONE_COLOUR = { 1, 0.2, 0.15 }
-local ZONE_ALPHA = 0.4
+-- strong enough to be the one thing read on a map of the same hue
+local ZONE_COLOUR = { 1, 0.22, 0.25 }
+local ZONE_ALPHA = 0.78
 local LABEL_COLOURS = { note = { 0.9, 0.9, 0.85 }, danger = { 1, 0.35, 0.3 } }
 
 local methods = {}
@@ -71,7 +72,12 @@ local function DrawTokens(board, tokens, pixelsPerYard)
             widget.badge:SetAllPoints(widget)
             widget.badge:SetAtlas(ROLE_ATLASES[token.role])
             widget.label = Kit.Label(widget, token.label, 11)
-            widget.label:SetPoint("TOP", widget, "BOTTOM", 0, -1)
+            -- a tank stands at the boss, so its name goes beside the badge, clear of her
+            if token.role == "tank" then
+                widget.label:SetPoint("LEFT", widget, "RIGHT", 3, 0)
+            else
+                widget.label:SetPoint("TOP", widget, "BOTTOM", 0, -1)
+            end
             board.tokens[token.id] = widget
         end
         seen[token.id] = true

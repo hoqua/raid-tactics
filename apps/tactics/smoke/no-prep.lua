@@ -1,4 +1,4 @@
--- Scenario for the mock client: a guide without a preparation list. There is no PREP tab, the
+-- Scenario for the mock client: a guide without a preparation list. There is no Prep tab, the
 -- player opens on the first step, and the phase tabs work.
 local Guide = Mock.ns.use("tactics-domain-guide")
 local Player = Mock.ns.use("tactics-feature-player")
@@ -42,7 +42,7 @@ end
 
 Mock.Slash("/tactics")
 for _, button in ipairs(Mock.Widgets("Button")) do
-    Mock.Expect(button.text ~= "PREP", "a guide without preparation has no PREP tab")
+    Mock.Expect(button.text ~= "Prep", "a guide without preparation has no Prep tab")
 end
 Mock.Advance(1.5)
 Mock.Expect(Shown("PHASE 1 STEP"), "the player should open on the first step")

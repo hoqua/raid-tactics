@@ -86,6 +86,14 @@ Test.Case("every shipped guide loads", function()
     end
 end)
 
+Test.Case("Onyxia's tank stands inside the Wing Buffet that is drawn", function()
+    local step = Guide.Shipped()[1].scenes[1].steps[3]
+    local tank, buffet = step.tokens.tank, step.zones[2]
+    Test.Equal(buffet.id, "buffet")
+    local distance = math.sqrt((tank.x - step.boss.x) ^ 2 + (tank.y - step.boss.y) ^ 2)
+    Test.Equal(distance <= buffet.radius, true)
+end)
+
 Test.Case("unknown fields are refused at every level", function()
     Refused(function(raw)
         raw.version = 2
@@ -481,6 +489,10 @@ Test.Case("the ends of a blend are exact and hold nothing invisible", function()
     -- beyond the ends it stays at the ends
     Test.Equal(Guide.Blend(first, second, -1), first)
     Test.Equal(Guide.Blend(first, second, 7), second)
+    -- a fraction far from where she started is not lost on the way
+    first.boss.x, second.boss.x = 80, 0.1
+    Test.Equal(Guide.Blend(first, second, 1).boss.x, 0.1)
+    first.boss.x, second.boss.x = 0, 0
     -- a facing ends on the value asked for, never on 360
     first.boss.facing, second.boss.facing = 1.4, 0
     Test.Equal(Guide.Blend(first, second, 1).boss.facing, 0)
@@ -563,26 +575,26 @@ Test.Case("labels and abilities are checked like the rest", function()
     end, "guide.scenes[1].steps[2].abilities must hold 0 to 6 entries, got 7")
 end)
 
-Test.Case("picking an ability out dims the step's other zones and nothing else", function()
+Test.Case("picking an ability out leaves its zone alone on the floor and changes nothing else", function()
     local guide = Guide.Load(Valid())
     local plain = Guide.Picture(guide, 1, 2)
-    Test.Equal({ plain.zones[1].alpha, plain.zones[2].alpha }, { 1, 1 })
+    Test.Equal(#plain.zones, 2)
     local front = Guide.Picture(guide, 1, 2, 1)
-    Test.Equal({ front.zones[1].alpha, front.zones[2].alpha }, { 1, 0.3 })
+    Test.Equal(front.zones, { plain.zones[1] })
     local pool = Guide.Picture(guide, 1, 2, 2)
-    Test.Equal({ pool.zones[1].alpha, pool.zones[2].alpha }, { 0.3, 1 })
-    -- an ability without a zone of its own leaves every zone dimmed
+    Test.Equal(pool.zones, { plain.zones[2] })
+    -- an ability without a zone of its own leaves the floor clear
     local none = Guide.Picture(guide, 1, 2, 3)
-    Test.Equal({ none.zones[1].alpha, none.zones[2].alpha }, { 0.3, 0.3 })
+    Test.Equal(none.zones, {})
     front.zones, plain.zones = nil, nil
     Test.Equal(front, plain)
     Test.Raises(function()
         Guide.Picture(guide, 1, 2, 4)
     end, "no ability 4 in step 2 of scene 1")
-    -- from one ability to the next the zones cross over
+    -- from one ability to the next one zone fades out as the other fades in
     local half = Guide.Blend(Guide.Picture(guide, 1, 2, 1), pool, 0.5)
-    Test.Near(half.zones[1].alpha, 0.65)
-    Test.Near(half.zones[2].alpha, 0.65)
+    Test.Near(half.zones[1].alpha, 0.5)
+    Test.Near(half.zones[2].alpha, 0.5)
 end)
 
 Test.Case("labels move, enter and leave as tokens do", function()

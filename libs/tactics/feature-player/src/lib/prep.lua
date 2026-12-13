@@ -7,7 +7,7 @@ local Log = ns.use("shared-utils-log")
 local Kit = ns.use("shared-ui-kit")
 
 local GROUP_WIDTH = 390
--- a heading and the six two-line rows a group of the guide format may hold
+-- a heading and the six two-line rows a group of the guide format may hold; a longer line is cut
 local GROUP_HEIGHT = 250
 local GAP = 16
 local LINE_HEIGHT = 34
@@ -49,6 +49,7 @@ function Player._BuildPrep(parent, groups)
             text:SetPoint("LEFT", icon, "RIGHT", 8, 0)
             text:SetWidth(GROUP_WIDTH - 32)
             text:SetJustifyH("LEFT")
+            text:SetMaxLines(2)
         end
     end
     return view

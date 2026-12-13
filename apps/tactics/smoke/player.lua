@@ -15,6 +15,14 @@ local function Text(fragment)
     return {}
 end
 
+local function Exactly(whole)
+    for _, text in ipairs(Mock.Widgets("FontString")) do
+        if Mock.Visible(text) and text.text == whole then return text end
+    end
+    Mock.Expect(false, "no text on screen that reads: " .. whole)
+    return {}
+end
+
 -- the frames of the role tokens with this label, west to east
 local function Tokens(label)
     local found = {}
@@ -40,7 +48,7 @@ end
 local function Zones()
     local shown = {}
     for _, texture in ipairs(Mock.Widgets("Texture")) do
-        if texture.colour and Near(texture.colour[1], 1) and Near(texture.colour[2], 0.2) and texture.shown then
+        if texture.colour and Near(texture.colour[1], 1) and Near(texture.colour[2], 0.22) and texture.shown then
             shown[#shown + 1] = texture
         end
     end
@@ -126,36 +134,38 @@ Mock.Expect(laidOut ~= nil, "the map should be laid out at " .. scale .. " px pe
 At(laidOut or {}, 240 - 0.676 * 483.118 * scale, -(240 - 0.439 * 483.118 * scale / 1.5), "the map's corner")
 
 -- the Onyxia guide has a preparation list, so the player opens on it
-Text("TO ENTER")
+Text("To enter")
 Text("Drakefire Amulet: every raider needs their own.")
 Text("Fire Resistance Aura: +60 for the paladin's party within 30 yd.")
-Text("FEAR IN PHASE 3")
-Mock.Expect(Button("PREP").enabled == false, "PREP is the tab on show")
-Mock.Click("PHASE 1")
+Text("Fear in phase 3")
+Mock.Expect(Button("Prep").enabled == false, "Prep is the tab on show")
+Mock.Click("Phase 1")
 
 -- step 1, the pull: she sleeps at her resting place, facing south; no zones, no abilities
 Mock.Advance(1.5)
 Mock.ExpectLine("шаг 1 из сцены 1 показан")
-Text("STEP 1/3")
-Text("PHASE 1  ·  100% to 65%")
-Text("THE PULL")
+Text("1 / 3")
+Text("Phase 1  ·  100% to 65%")
+Text("The pull")
 Text(DO .. "Tank runs in first, healers right behind.")
 Text(DONT .. "Do not run past the tank.")
 Mock.Expect(actor.animation == 100, "she should sleep on step 1")
 local north, west = actor:GetPosition()
 Mock.Expect(Near(north, 38 / 1.8) and Near(west, -2 / 1.8), "she should lie 38 yd north and 2 yd east, in scene units")
 Mock.Expect(Near(actor.yaw, -math.pi), "she should face south")
-At(Tokens("TANK")[1], 4 * scale, -30 * scale, "the tank")
-Mock.Expect(Tokens("TANK")[1].badge.atlas == "UI-LFG-RoleIcon-Tank", "the tank should wear the tank badge")
-Mock.Expect(Tokens("RANGED")[1].badge.atlas == "UI-LFG-RoleIcon-RangedDPS", "ranged should wear the ranged badge")
-Mock.Expect(Tokens("HEALERS")[1].badge.atlas == "UI-LFG-RoleIcon-Healer", "healers should wear the healer badge")
-Mock.Expect(Tokens("MELEE")[1].badge.atlas == "UI-LFG-RoleIcon-DPS", "melee should wear the damage badge")
-Mock.Expect(#Tokens("MELEE") == 2 and #Tokens("RANGED") == 2 and #Tokens("HEALERS") == 2, "two of each role")
-At(Text("TANK RUNS IN FIRST"), 4 * scale, -16 * scale, "the pull's label")
+At(Tokens("Tank")[1], 4 * scale, -30 * scale, "the tank")
+Mock.Expect(Tokens("Tank")[1].badge.atlas == "UI-LFG-RoleIcon-Tank", "the tank should wear the tank badge")
+Mock.Expect(Tokens("Tank")[1].label.point[1] == "LEFT", "a tank's name is beside its badge, clear of the boss")
+Mock.Expect(Tokens("Melee")[1].label.point[1] == "TOP", "other names are under their badges")
+Mock.Expect(Tokens("Ranged")[1].badge.atlas == "UI-LFG-RoleIcon-RangedDPS", "ranged should wear the ranged badge")
+Mock.Expect(Tokens("Healers")[1].badge.atlas == "UI-LFG-RoleIcon-Healer", "healers should wear the healer badge")
+Mock.Expect(Tokens("Melee")[1].badge.atlas == "UI-LFG-RoleIcon-DPS", "melee should wear the damage badge")
+Mock.Expect(#Tokens("Melee") == 2 and #Tokens("Ranged") == 2 and #Tokens("Healers") == 2, "two of each role")
+At(Exactly("Tank runs in first"), 4 * scale, -16 * scale, "the pull's label")
 Mock.Expect(#Zones() == 0, "step 1 has no zones")
 Mock.Expect(#Abilities() == 0 and Card().shown == false, "step 1 has no abilities and no card")
 for _, text in ipairs(Mock.Widgets("FontString")) do
-    Mock.Expect(text.text ~= "ABILITIES", "a step without abilities has no heading for them")
+    Mock.Expect(text.text ~= "Abilities", "a step without abilities has no heading for them")
 end
 -- nothing changes while the step is watched
 Mock.Advance(10)
@@ -165,42 +175,43 @@ Mock.Expect(actor.animation == 100, "she should stay asleep")
 Mock.Click(">")
 Mock.Click(">")
 Mock.Advance(0.45)
-local moving = Tokens("MELEE")[1].point[5]
-Mock.Expect(moving > -70 * scale and moving < 43 * scale, "melee should be on the way between two steps")
+local moving = Tokens("Melee")[1].point[5]
+Mock.Expect(moving > -70 * scale and moving < 48 * scale, "melee should be on the way between two steps")
 Mock.Expect(actor.animation == 0, "she should stand while things move")
 Mock.Advance(0.5)
 Mock.ExpectLine("шаг 3 из сцены 1 показан")
-Text("STEP 3/3")
-Text("STAND AT HER SIDES")
-Text("ABILITIES")
+Text("3 / 3")
+Text("Stand at her sides")
+Text("Abilities")
 Mock.Expect(Near(actor.yaw, 0), "she should face north at the wall")
-At(Tokens("MELEE")[1], -24 * scale, 43 * scale, "melee on the west side")
-At(Tokens("MELEE")[2], 24 * scale, 34 * scale, "melee on the east side")
-At(Tokens("HEALERS")[2], 44 * scale, 22 * scale, "healers on the east side")
-At(Text("NORTH WALL"), 0, 80 * scale, "the wall's label")
-local tail, wall = Text("TAIL SWEEP").textColour or {}, Text("NORTH WALL").textColour or {}
-Mock.Expect(Near(tail[2], 0.35) and Near(wall[2], 0.9), "a danger label is red and a note is pale")
+At(Tokens("Melee")[1], -24 * scale, 48 * scale, "melee on the west side")
+At(Tokens("Melee")[2], 24 * scale, 39 * scale, "melee on the east side")
+At(Tokens("Healers")[2], 44 * scale, 27 * scale, "healers on the east side")
+At(Text("North wall"), 0, 80 * scale, "the wall's label")
+Mock.Expect(Near((Text("North wall").textColour or {})[2], 0.9), "a note on the floor is pale")
 
 local abilities = Abilities()
 Mock.Expect(#abilities == 4, "step 3 has four abilities, shows " .. #abilities)
 Mock.Expect(abilities[1].icon.texture == 136243 and abilities[3].icon.texture == 136000, "each shows its spell's icon")
 
--- the first ability: the breath is at full strength, the other zones are dimmed
+local function Pick(index)
+    Mock.Expect(Mock.Visible(abilities[index]), "ability " .. index .. " is not on show to be clicked")
+    abilities[index].scripts.OnClick(abilities[index], "LeftButton")
+end
+
+-- the first ability is on show: the breath alone is on the floor
 Mock.Expect(Selected() == 1, "the breath should be the one picked out, is " .. Selected())
 Mock.Expect(actor.animation == 182, "she should breathe fire")
 local zones = Zones()
-Mock.Expect(#zones == 3, "step 3 shows breath, tail and buffet")
-At(zones[1], 0, 45 * scale, "the breath cone's apex")
+Mock.Expect(#zones == 1, "one danger at a time is on the floor, there are " .. #zones)
+At(zones[1], 0, 50 * scale, "the breath cone's apex")
 Mock.Expect(Near(zones[1].width, 2 * 45 * scale), "the breath reaches 45 yd")
 -- a 120° wedge pointing north: a third of the circle, starting a third of the way round from the bottom
 Mock.Expect(
     Near(zones[1].radialPercent, 1 / 3) and Near(zones[1].radialStart, 1 / 3),
     "the breath should be cut to 120° north"
 )
-Mock.Expect(
-    Near(zones[1].alpha, 0.4) and Near(zones[2].alpha, 0.12) and Near(zones[3].alpha, 0.12),
-    "only the breath is lit"
-)
+Mock.Expect(Near(zones[1].alpha, 0.78), "the zone on show is strong enough to read")
 OnCard("Spell 18435")
 OnCard("45 yd range  ·  2 sec cast")
 OnCard("Deals damage.")
@@ -211,98 +222,84 @@ actor.animation = 7
 actor:OnAnimFinished()
 Mock.Expect(actor.animation == 7, "the end of the idle animation must not be handled")
 
--- an ability is on show for 4 s from the click that brought it, the walk included (0.95 s so far)
-Mock.Advance(2.9)
-Mock.Expect(Selected() == 1, "the breath should still be on show after 3.85 s")
-Mock.Advance(0.6)
-Mock.Expect(Selected() == 2, "Wing Buffet should be next, is " .. Selected())
-Mock.Expect(actor.animation == 181, "she should play the buffet's animation")
+-- it stays on show until the viewer picks another
+Mock.Advance(12)
+Mock.Expect(Selected() == 1, "an ability stays until another is picked")
+
+Pick(2)
+Mock.Advance(0.4)
+Mock.Expect(Selected() == 2 and actor.animation == 181, "Wing Buffet should be on show with its animation")
 zones = Zones()
-Mock.Expect(
-    Near(zones[1].alpha, 0.12) and Near(zones[2].alpha, 0.12) and Near(zones[3].alpha, 0.4),
-    "only the buffet is lit"
-)
+Mock.Expect(#zones == 1 and Near(zones[1].width, 2 * 20 * scale), "only the buffet's 20 yd is on the floor")
 OnCard("Wing Buffet")
 OnCard("7.5 yd range  ·  1.5 sec cast")
-Mock.Advance(4)
-Mock.Expect(Selected() == 3, "Tail Sweep should be next, is " .. Selected())
-Mock.Expect(actor.animation == 180, "she should sweep her tail")
+Pick(3)
+Mock.Advance(0.4)
+Mock.Expect(Selected() == 3 and actor.animation == 180, "she should sweep her tail")
 OnCard("30 yd range  ·  Instant")
-Mock.Advance(4)
-Mock.Expect(Selected() == 4, "Cleave should be next, is " .. Selected())
-zones = Zones()
-Mock.Expect(
-    Near(zones[1].alpha, 0.12) and Near(zones[2].alpha, 0.12) and Near(zones[3].alpha, 0.12),
-    "an ability without a zone lights none"
-)
+Pick(4)
+Mock.Advance(0.4)
+Mock.Expect(Selected() == 4, "Cleave should be on show, is " .. Selected())
+Mock.Expect(#Zones() == 0, "an ability without a zone leaves the floor clear")
 -- the client gave neither range nor cast time for this one: the line of facts is empty, not wrong
 OnCard("Cleave")
 OnCard("")
-Mock.Advance(4)
-Mock.Expect(Selected() == 1, "after the last ability the first comes again")
 
--- a click picks an ability and it stays
-abilities[3].scripts.OnClick(abilities[3], "LeftButton")
-Mock.Advance(0.4)
-Mock.Expect(Selected() == 3 and actor.animation == 180, "the clicked ability should be on show")
-Mock.Advance(12)
-Mock.Expect(Selected() == 3, "a picked ability should stay")
--- nothing happens behind a hidden window: the pick is there when it is shown again
+-- nothing happens behind a hidden window: a pick made just before waits for it to be shown again
+Pick(3)
 Mock.Slash("/tactics")
 Mock.Advance(6)
 Mock.Slash("/tactics")
-Mock.Expect(Selected() == 3 and actor.animation == 180, "hiding and showing must not change what is on show")
+Mock.Expect(Selected() == 3 and actor.animation == 0, "the move to the pick must wait while the window is hidden")
+Mock.Advance(0.4)
+Mock.Expect(actor.animation == 180, "shown again, the move ends and she sweeps her tail")
 OnCard("Tail Sweep")
 
 -- a look at the preparation list and back to the same phase keeps the step and the pick
-Mock.Click("PREP")
+Mock.Click("Prep")
 Mock.Advance(6)
-Mock.Click("PHASE 1")
-Text("STEP 3/3")
-Mock.Expect(Selected() == 3 and actor.animation == 180, "back from PREP the viewer is where they were")
-Mock.Expect(Button("PHASE 1").enabled == false and Button("PREP").enabled == true, "PHASE 1 is the tab on show again")
+Mock.Click("Phase 1")
+Text("3 / 3")
+Mock.Expect(Selected() == 3 and actor.animation == 180, "back from Prep the viewer is where they were")
+Mock.Expect(Button("Phase 1").enabled == false and Button("Prep").enabled == true, "Phase 1 is the tab on show again")
 
 -- the last step has nowhere further to go
 Mock.Expect(Button(">").enabled == false and Button("<").enabled == true, "on the last step only < works")
-Mock.Expect(Button("PHASE 1").enabled == false, "the tab of the scene on show is the selected one")
 
 -- a click in the middle of a move carries on from what is on screen
 Mock.Click("<")
 Mock.Advance(0.45)
-local midway = Tokens("RANGED")[1].point[5]
+local midway = Tokens("Ranged")[1].point[5]
 Mock.Click(">")
 Mock.Advance(0.05)
-Mock.Expect(math.abs(Tokens("RANGED")[1].point[5] - midway) < 8, "a click during a move must not jump")
+Mock.Expect(math.abs(Tokens("Ranged")[1].point[5] - midway) < 8, "a click during a move must not jump")
 Mock.Advance(1.5)
-Text("STEP 3/3")
--- back on the step the abilities go round again
-Mock.Expect(Selected() == 1, "a step starts with its first ability")
-Mock.Advance(3)
-Mock.Expect(Selected() == 2, "the pick of an earlier visit is forgotten")
+Text("3 / 3")
+Mock.Expect(Selected() == 1, "a step starts with its first ability: the pick of an earlier visit is forgotten")
 
 -- an ability picked while the raid is still walking in does not hurry the walk
 Mock.Click("<")
 Mock.Advance(1.5)
 Mock.Click(">")
 Mock.Advance(0.2)
-abilities[2].scripts.OnClick(abilities[2], "LeftButton")
+Pick(2)
 Mock.Advance(0.4)
-Mock.Expect(Tokens("MELEE")[1].point[5] < 40 * scale, "a pick during a move must not cut the move short")
+Mock.Expect(Tokens("Melee")[1].point[5] < 40 * scale, "a pick during a move must not cut the move short")
 Mock.Advance(1)
-At(Tokens("MELEE")[1], -24 * scale, 43 * scale, "melee, arrived")
+At(Tokens("Melee")[1], -24 * scale, 48 * scale, "melee, arrived")
 Mock.Expect(Selected() == 2 and actor.animation == 181, "the pick made on the way should be on show")
 
 -- back to step 1: zones and abilities leave and the raid returns to the entrance
 Mock.Click("<")
 Mock.Click("<")
 Mock.Advance(1.5)
-Text("STEP 1/3")
+Text("1 / 3")
 Mock.Expect(Button("<").enabled == false and Button(">").enabled == true, "on the first step only > works")
 Mock.Expect(#Zones() == 0, "back on step 1 the zones are gone")
 Mock.Expect(#Abilities() == 0, "back on step 1 the abilities are gone")
-At(Tokens("TANK")[1], 4 * scale, -30 * scale, "the tank, back at the entrance")
+At(Tokens("Tank")[1], 4 * scale, -30 * scale, "the tank, back at the entrance")
 for _, text in ipairs(Mock.Widgets("FontString")) do
-    Mock.Expect(not (text.shown and text.text == "NORTH WALL"), "a label of another step is still shown")
+    Mock.Expect(not (text.shown and text.text == "North wall"), "a label of another step is still shown")
 end
 
 -- the slash command and the compartment button hide and show the same window

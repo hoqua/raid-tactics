@@ -8,11 +8,9 @@
 local _, ns = ...
 local Guide = ns.lib("tactics-domain-guide")
 
--- how much of a zone stays while another ability is the one picked out
-local DIMMED = 0.3
-
 -- The picture of one step of a loaded guide. With `abilityIndex`, the zone of that ability of the
--- step is at full strength and the step's other zones are dimmed.
+-- step is the only one in the picture, so the floor shows one danger at a time; an ability without
+-- a zone leaves the floor clear.
 function Guide.Picture(guide, sceneIndex, stepIndex, abilityIndex)
     local scene = guide.scenes[sceneIndex]
     local step = scene and scene.steps[stepIndex]
@@ -44,16 +42,18 @@ function Guide.Picture(guide, sceneIndex, stepIndex, abilityIndex)
         end
     end
     for _, zone in ipairs(step.zones) do
-        table.insert(picture.zones, {
-            id = zone.id,
-            shape = zone.shape,
-            x = zone.x,
-            y = zone.y,
-            radius = zone.radius,
-            facing = zone.facing,
-            arc = zone.arc,
-            alpha = (not ability or ability.zone == zone.id) and 1 or DIMMED,
-        })
+        if not ability or ability.zone == zone.id then
+            table.insert(picture.zones, {
+                id = zone.id,
+                shape = zone.shape,
+                x = zone.x,
+                y = zone.y,
+                radius = zone.radius,
+                facing = zone.facing,
+                arc = zone.arc,
+                alpha = 1,
+            })
+        end
     end
     for _, label in ipairs(step.labels) do
         table.insert(picture.labels, {
@@ -151,6 +151,7 @@ function Guide.Blend(from, to, progress)
     local clamped = math.max(0, math.min(1, progress))
     -- a mark that changes its words takes the new ones as soon as it moves, not before
     if clamped == 0 then return from end
+    if clamped == 1 then return to end
     local share = clamped * clamped * (3 - 2 * clamped)
     local picture = {
         boss = {

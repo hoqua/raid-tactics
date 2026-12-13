@@ -1,7 +1,7 @@
 -- The tactics player: shows a guide step by step. A step is a complete picture; moving to another
 -- step glides from what is on screen to that step's picture. Within a step the boss's abilities are
--- shown one at a time: the ability's zone is picked out on the floor, its card is filled from the
--- client's spell data and the boss plays its animation once (the client reports the end once).
+-- shown one at a time, the one the viewer picked: its zone alone is on the floor, its card is filled
+-- from the client's spell data and the boss plays its animation once (the client reports the end once).
 -- A guide with a preparation list opens on it, in the scene's place.
 local _, ns = ...
 local Player = ns.lib("tactics-feature-player")
@@ -12,8 +12,6 @@ local MapArt = ns.use("shared-data-access-map-art")
 
 local MOVE_SECONDS = 0.9
 local PICK_SECONDS = 0.3
--- how long an ability stays on show before the next one takes its place
-local ABILITY_SECONDS = 4
 -- how often the card asks again for a description that has not loaded; a spell that has none is
 -- asked about for as long as it is on show
 local RETRY_SECONDS = 0.5
@@ -24,13 +22,12 @@ local UNKNOWN_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
 local doMark, dontMark
 
 local guide -- the loaded guide on show
-local ui -- the window's parts, once built
+local ui -- the window's parts, once built; ui.opened once the opening ran to its end
 local actor -- the boss in the scene
 local pixelsPerYard -- the arena's scale, set on opening
 -- sceneIndex, stepIndex: the step on show; abilityIndex: its ability on show, nil when it has none;
--- pinned: the viewer picked the ability, so it stays; from, to: the pictures of the move; shown: the
--- picture last drawn; elapsed, duration: seconds into the move and its length, elapsed nil at rest;
--- rested: seconds since this ability was picked out; announce: the arrival is the first on this step;
+-- from, to: the pictures of the move; shown: the picture last drawn; elapsed, duration: seconds into
+-- the move and its length, elapsed nil at rest; announce: the arrival is the first on this step;
 -- cardWait: seconds since the card last asked for a description, nil when it has one
 local state = {}
 
@@ -110,7 +107,7 @@ local function Move(abilityIndex, seconds)
     state.abilityIndex = abilityIndex
     state.to = Guide.Picture(guide, state.sceneIndex, state.stepIndex, abilityIndex)
     state.from = state.shown or state.to
-    state.elapsed, state.duration, state.rested = 0, math.max(seconds, left), 0
+    state.elapsed, state.duration = 0, math.max(seconds, left)
     ui.stage:OnAnimationEnd(actor, nil)
     actor:SetAnimation(Idle(), 0, 1, 0)
     for index, button in ipairs(ui.abilityButtons) do
@@ -119,8 +116,7 @@ local function Move(abilityIndex, seconds)
     FillCard()
 end
 
--- The clocks of the card and of the ability on show run from the moment it was picked out, whether
--- or not things are still moving.
+-- The card's clock runs whether or not things are still moving.
 local function Tick(elapsed)
     if state.elapsed then
         state.elapsed = state.elapsed + elapsed
@@ -134,11 +130,6 @@ local function Tick(elapsed)
         state.cardWait = state.cardWait + elapsed
         if state.cardWait >= RETRY_SECONDS then FillCard() end
     end
-    local abilities = Step().abilities
-    if not state.pinned and #abilities > 1 then
-        state.rested = state.rested + elapsed
-        if state.rested >= ABILITY_SECONDS then Move(state.abilityIndex % #abilities + 1, PICK_SECONDS) end
-    end
 end
 
 local function SetLines(label, texts, prefix)
@@ -151,7 +142,7 @@ end
 
 -- Shows an icon for each of the step's abilities, as the client has them.
 local function ListAbilities(abilities)
-    ui.abilityHeading:SetText(#abilities > 0 and "ABILITIES" or "")
+    ui.abilityHeading:SetText(#abilities > 0 and "Abilities" or "")
     for index, button in ipairs(ui.abilityButtons) do
         local ability = abilities[index]
         button:SetShown(ability ~= nil)
@@ -167,12 +158,10 @@ local function GoTo(sceneIndex, stepIndex)
     local scene = guide.scenes[sceneIndex]
     local step = scene.steps[stepIndex]
     state.sceneIndex, state.stepIndex = sceneIndex, stepIndex
-    state.pinned, state.announce = false, true
+    state.announce = true
 
-    for index, tab in ipairs(ui.tabs) do
-        tab:SetEnabled(index ~= sceneIndex)
-    end
-    ui.stepLabel:SetText(("STEP %d/%d"):format(stepIndex, #scene.steps))
+    PanelTemplates_SetTab(ui.window, ui.tabs[sceneIndex])
+    ui.stepLabel:SetText(("%d / %d"):format(stepIndex, #scene.steps))
     ui.previous:SetEnabled(stepIndex > 1)
     ui.following:SetEnabled(stepIndex < #scene.steps)
     ui.phase:SetText(scene.health and (scene.title .. "  ·  " .. scene.health) or scene.title)
@@ -188,10 +177,7 @@ end
 local function ShowPrep(shown)
     ui.prepView:SetShown(shown)
     ui.sceneView:SetShown(not shown)
-    ui.prepTab:SetEnabled(not shown)
-    for index, tab in ipairs(ui.tabs) do
-        tab:SetEnabled(shown or index ~= state.sceneIndex)
-    end
+    PanelTemplates_SetTab(ui.window, shown and ui.prepTab or ui.tabs[state.sceneIndex])
 end
 
 local function Open()
@@ -207,8 +193,6 @@ local function Open()
     end, function(delta)
         GoTo(state.sceneIndex, state.stepIndex + delta)
     end, function(abilityIndex)
-        -- the viewer's pick stays until the step changes
-        state.pinned = true
         Move(abilityIndex, PICK_SECONDS)
     end)
 
@@ -260,10 +244,14 @@ local function Open()
     GoTo(1, 1)
     -- a guide that has a preparation list opens on it
     if ui.prepView then ShowPrep(true) end
+    ui.window:Show()
+    ui.opened = true
 end
 
--- loadedGuide: a guide that Guide.Load accepted.
+-- loadedGuide: a guide that Guide.Load accepted. The window is built for one guide, so there is no
+-- other once it is open.
 function Player.Setup(loadedGuide)
+    if ui then error("the player's window is built for the guide it has") end
     guide = loadedGuide
 end
 
@@ -274,9 +262,11 @@ function Player.Toggle()
         Log.Write("! плееру нечего показать: гайд не загружен")
         return
     end
-    if ui then
+    if ui and ui.opened then
         ui.window:SetShown(not ui.window:IsShown())
     else
+        -- an opening that failed half way left a hidden window behind; the next one starts afresh
+        state = {}
         Open()
     end
 end

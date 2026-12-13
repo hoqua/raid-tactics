@@ -1,5 +1,5 @@
--- The player's window: a row of tabs (preparation, then the phases), the arena with the step buttons under it, and beside it
--- the step's title, DO / DON'T lines and the boss's abilities. It only builds widgets and reports
+-- The player's window: the step's caption and step buttons over the arena, beside it the DO / DON'T
+-- lines and the boss's abilities, and under the window its tabs (preparation, then the phases). It only builds widgets and reports
 -- clicks; what they show is set by index.lua.
 local ADDON, ns = ...
 local Player = ns.lib("tactics-feature-player")
@@ -13,23 +13,25 @@ local Board = ns.use("tactics-ui-board")
 local ARENA = 480
 local SIDE = 300
 local MARGIN = 16
+-- under the window's title bar
+local TOP = 30
+-- the phase and the step's title above the arena, with the step buttons at their right
+local HEADER = 48
 -- as many as a step of the guide format may hold
 local ABILITIES = 6
-local ICON = 36
+local ICON = 32
 local CARD_HEIGHT = 160
--- seven tabs (preparation and the format's six scenes) fit the window's width
-local TAB_WIDTH = 110
--- The column beside the arena is as tall as the arena and the step buttons under it: 510. The
--- abilities hang from its bottom and take 227 (heading 12, gap 9, icons 36, gap 10, card 160). That
--- leaves 283 at the top: the phase line 18, a title of two lines 56, and 198 for the twelve lines
--- that three DO and three DON'T of the format's 80 bytes wrap to at this width.
+-- The column beside the arena is as tall as the arena, 480, and reads top to bottom: DO and DON'T,
+-- six lines each at most (three of the format's 80 bytes wrap to that at this width, wider ones are
+-- cut), 192; the abilities' heading and icons, 76; the card of the one picked, 160.
 
-local function Line(view, colour)
+local function Line(view)
     local line = Kit.Label(view, "", 13)
     line:SetWidth(SIDE)
     line:SetJustifyH("LEFT")
     line:SetSpacing(3)
-    line:SetTextColor(colour[1], colour[2], colour[3])
+    line:SetMaxLines(6)
+    line:SetTextColor(0.94, 0.94, 0.94)
     return line
 end
 
@@ -39,8 +41,8 @@ local function AbilityButton(view, index, onAbility)
     button:SetSize(ICON, ICON)
     button:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
     button.selected = button:CreateTexture(nil, "BACKGROUND")
-    button.selected:SetPoint("TOPLEFT", button, "TOPLEFT", -3, 3)
-    button.selected:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", 3, -3)
+    button.selected:SetPoint("TOPLEFT", button, "TOPLEFT", -2, 2)
+    button.selected:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", 2, -2)
     button.selected:SetColorTexture(1, 0.82, 0, 1)
     button.icon = button:CreateTexture(nil, "ARTWORK")
     button.icon:SetAllPoints(button)
@@ -53,21 +55,22 @@ local function AbilityButton(view, index, onAbility)
     return button
 end
 
--- The card of the ability on show, laid out as the game's own spell tooltip. A description longer
--- than the card is cut by the client.
+-- The card of the ability on show, in the order of the game's own spell tooltip: name, range and
+-- cast, description. A description longer than the card is cut by the client.
 local function Card(view)
-    local card = { frame = Kit.Panel(view, "", SIDE, CARD_HEIGHT) }
+    local card = { frame = CreateFrame("Frame", nil, view) }
+    card.frame:SetSize(SIDE, CARD_HEIGHT)
     card.name = Kit.Label(card.frame, "", 15)
-    card.name:SetPoint("TOPLEFT", card.frame, "TOPLEFT", 10, -10)
+    card.name:SetPoint("TOPLEFT", card.frame, "TOPLEFT", 0, 0)
     card.name:SetTextColor(1, 1, 1)
-    card.name:SetWidth(SIDE - 20)
+    card.name:SetWidth(SIDE)
     card.name:SetJustifyH("LEFT")
     card.name:SetWordWrap(false)
     card.facts = Kit.Label(card.frame, "", 12)
-    card.facts:SetPoint("TOPLEFT", card.name, "BOTTOMLEFT", 0, -5)
+    card.facts:SetPoint("TOPLEFT", card.name, "BOTTOMLEFT", 0, -4)
     card.description = Kit.Label(card.frame, "", 12)
-    card.description:SetPoint("TOPLEFT", card.facts, "BOTTOMLEFT", 0, -7)
-    card.description:SetSize(SIDE - 20, CARD_HEIGHT - 64)
+    card.description:SetPoint("TOPLEFT", card.facts, "BOTTOMLEFT", 0, -6)
+    card.description:SetSize(SIDE, CARD_HEIGHT - 46)
     card.description:SetJustifyH("LEFT")
     card.description:SetJustifyV("TOP")
     card.description:SetSpacing(3)
@@ -75,22 +78,42 @@ local function Card(view)
     return card
 end
 
+-- A tab under the window's bottom edge, the client's own: `id` counts them from the left, and the
+-- client's PanelTemplates functions find a tab by the window's name and that number.
+local function Tab(window, id, text, onClick)
+    local name = window:GetName() .. "Tab"
+    local tab = CreateFrame("Button", name .. id, window, "PanelTabButtonTemplate")
+    tab:SetID(id)
+    tab:SetText(text)
+    tab:SetScript("OnClick", onClick)
+    if id == 1 then
+        tab:SetPoint("TOPLEFT", window, "BOTTOMLEFT", 11, 2)
+    else
+        tab:SetPoint("TOPLEFT", _G[name .. (id - 1)], "TOPRIGHT", 3, 0)
+    end
+    return id
+end
+
 -- Builds the window for a guide and returns its parts:
--- { window, prepTab, prepView (both nil for a guide without preparation), tabs = { button per scene },
---   sceneView = the frame of all that follows, arena, mapView, board, stage, previous, following, stepLabel,
---   phase, title, dos, donts, abilityHeading, abilityButtons = { { icon, selected }, ... }, card =
---   { frame, name, facts, description } }: dos and donts are one label each, a line of text per DO or
--- DON'T.
+-- { window, prepTab, prepView (both nil for a guide without preparation), tabs = { per scene },
+--   sceneView = the frame of all that follows, arena, mapView, board, stage, previous, following,
+--   stepLabel, phase, title, dos, donts, abilityHeading, abilityButtons = { { icon, selected }, ... },
+--   card = { frame, name, facts, description } }: prepTab and tabs hold what PanelTemplates_SetTab
+-- takes to select that tab; dos and donts are one label each, a line of text per DO or DON'T.
 -- onPrep(), onScene(index), onStep(delta) and onAbility(index) are called on clicks.
 function Player._BuildWindow(guide, onPrep, onScene, onStep, onAbility)
     local ui = { tabs = {}, abilityButtons = {} }
     local name = ADDON .. "Frame"
     local window = CreateFrame("Frame", name, UIParent, "BasicFrameTemplateWithInset")
     ui.window = window
-    window:SetSize(ARENA + SIDE + 3 * MARGIN, ARENA + 60 + 8 + 22 + MARGIN)
+    -- shown by the player once everything in it is in place
+    window:Hide()
+    window:SetSize(ARENA + SIDE + 3 * MARGIN, TOP + HEADER + 4 + ARENA + MARGIN)
     window:SetPoint("CENTER")
     window:SetFrameStrata("HIGH")
     window:SetClampedToScreen(true)
+    -- the tabs hang under the window and must stay on screen with it
+    window:SetClampRectInsets(0, 0, 0, -30)
     window:SetMovable(true)
     window:EnableMouse(true)
     window:RegisterForDrag("LeftButton")
@@ -110,44 +133,72 @@ function Player._BuildWindow(guide, onPrep, onScene, onStep, onAbility)
     if title then title:SetText(guide.name) end
     tinsert(UISpecialFrames, name) -- closes on Escape
 
-    local last
-    local function PlaceTab(tab)
-        if last then
-            tab:SetPoint("LEFT", last, "RIGHT", 4, 0)
-        else
-            tab:SetPoint("TOPLEFT", window, "TOPLEFT", MARGIN, -30)
-        end
-        last = tab
-    end
+    local tabCount = 0
     if #guide.prep > 0 then
-        ui.prepTab = Kit.Button(window, "PREP", TAB_WIDTH, Log.Guard("вкладка PREP", onPrep))
-        PlaceTab(ui.prepTab)
+        tabCount = tabCount + 1
+        ui.prepTab = Tab(window, tabCount, "Prep", Log.Guard("вкладка Prep", onPrep))
         ui.prepView = Player._BuildPrep(window, guide.prep)
-        ui.prepView:SetPoint("TOPLEFT", window, "TOPLEFT", MARGIN, -60)
-        ui.prepView:SetSize(ARENA + SIDE + MARGIN, ARENA)
+        ui.prepView:SetPoint("TOPLEFT", window, "TOPLEFT", MARGIN, -TOP)
+        ui.prepView:SetSize(ARENA + SIDE + MARGIN, HEADER + 4 + ARENA)
     end
     for index, scene in ipairs(guide.scenes) do
-        local tab = Kit.Button(
+        tabCount = tabCount + 1
+        ui.tabs[index] = Tab(
             window,
+            tabCount,
             scene.title,
-            TAB_WIDTH,
             Log.Guard("вкладка " .. scene.title, function()
                 onScene(index)
             end)
         )
-        PlaceTab(tab)
-        ui.tabs[index] = tab
     end
+    PanelTemplates_SetNumTabs(window, tabCount)
 
     -- everything about the scene on show sits in one frame, so that the preparation view can take its place
     local view = CreateFrame("Frame", nil, window)
-    view:SetPoint("TOPLEFT", window, "TOPLEFT", MARGIN, -60)
-    view:SetSize(ARENA + SIDE + MARGIN, ARENA + 8 + 22)
+    view:SetPoint("TOPLEFT", window, "TOPLEFT", MARGIN, -TOP)
+    view:SetSize(ARENA + SIDE + MARGIN, HEADER + 4 + ARENA)
     ui.sceneView = view
+
+    -- The header reads as the caption of the picture under it: where in the fight, what to do, and
+    -- at its right the buttons that change the picture.
+    ui.phase = Kit.Label(view, "", 12)
+    ui.phase:SetPoint("TOPLEFT", view, "TOPLEFT", 0, -2)
+    ui.phase:SetTextColor(1, 0.82, 0)
+    ui.phase:SetWidth(ARENA - 130)
+    ui.phase:SetJustifyH("LEFT")
+    ui.phase:SetWordWrap(false)
+    ui.title = Kit.Label(view, "", 20)
+    ui.title:SetPoint("TOPLEFT", ui.phase, "BOTTOMLEFT", 0, -4)
+    ui.title:SetWidth(ARENA - 130)
+    ui.title:SetJustifyH("LEFT")
+    ui.title:SetWordWrap(false)
+    ui.title:SetTextColor(1, 1, 1)
+    ui.following = Kit.Button(
+        view,
+        ">",
+        32,
+        Log.Guard("шаг вперёд", function()
+            onStep(1)
+        end)
+    )
+    ui.following:SetPoint("RIGHT", view, "TOPLEFT", ARENA, -HEADER / 2)
+    ui.stepLabel = Kit.Label(view, "", 14)
+    ui.stepLabel:SetPoint("RIGHT", ui.following, "LEFT", -6, 0)
+    ui.stepLabel:SetWidth(44)
+    ui.previous = Kit.Button(
+        view,
+        "<",
+        32,
+        Log.Guard("шаг назад", function()
+            onStep(-1)
+        end)
+    )
+    ui.previous:SetPoint("RIGHT", ui.stepLabel, "LEFT", -6, 0)
 
     -- Bottom to top: the map, the zones on the floor, the 3D boss, the tokens.
     local arena = Kit.Panel(view, "", ARENA, ARENA)
-    arena:SetPoint("TOPLEFT", view, "TOPLEFT", 0, 0)
+    arena:SetPoint("TOPLEFT", view, "TOPLEFT", 0, -(HEADER + 4))
     local level = arena:GetFrameLevel()
     ui.mapView = MapView.Create(arena)
     -- Sizes are given as well as anchors: the camera and the map are laid out in the same tick, before
@@ -155,6 +206,8 @@ function Player._BuildWindow(guide, onPrep, onScene, onStep, onAbility)
     ui.mapView.clip:SetAllPoints(arena)
     ui.mapView.clip:SetSize(ARENA, ARENA)
     ui.mapView.clip:SetFrameLevel(level + 1)
+    -- the map is where things are, not what is read: it is toned down under the zones and tokens
+    ui.mapView.clip:SetAlpha(0.55)
     ui.board = Board.Create(arena)
     ui.board.floor:SetAllPoints(arena)
     ui.board.floor:SetFrameLevel(level + 3)
@@ -166,51 +219,20 @@ function Player._BuildWindow(guide, onPrep, onScene, onStep, onAbility)
     ui.board.top:SetFrameLevel(level + 5)
     ui.arena = arena
 
-    ui.previous = Kit.Button(
-        view,
-        "<",
-        40,
-        Log.Guard("шаг назад", function()
-            onStep(-1)
-        end)
-    )
-    ui.previous:SetPoint("TOPLEFT", arena, "BOTTOMLEFT", 0, -8)
-    ui.stepLabel = Kit.Label(view, "", 14)
-    ui.stepLabel:SetPoint("LEFT", ui.previous, "RIGHT", 10, 0)
-    ui.stepLabel:SetWidth(90)
-    ui.following = Kit.Button(
-        view,
-        ">",
-        40,
-        Log.Guard("шаг вперёд", function()
-            onStep(1)
-        end)
-    )
-    ui.following:SetPoint("LEFT", ui.stepLabel, "RIGHT", 10, 0)
-
-    ui.phase = Kit.Label(view, "", 12)
-    ui.phase:SetPoint("TOPLEFT", arena, "TOPRIGHT", MARGIN, 0)
-    ui.phase:SetTextColor(1, 0.82, 0)
-    ui.title = Kit.Label(view, "", 20)
-    ui.title:SetPoint("TOPLEFT", ui.phase, "BOTTOMLEFT", 0, -6)
-    ui.title:SetWidth(SIDE)
-    ui.title:SetJustifyH("LEFT")
-    ui.title:SetTextColor(1, 1, 1)
-    -- an empty label takes no height, so DON'T follows the last DO line whatever their number
-    ui.dos = Line(view, { 0.45, 0.95, 0.5 })
-    ui.dos:SetPoint("TOPLEFT", ui.title, "BOTTOMLEFT", 0, -12)
-    ui.donts = Line(view, { 1, 0.45, 0.4 })
+    -- an empty label takes no height, so each part follows the last line above it whatever their number
+    ui.dos = Line(view)
+    ui.dos:SetPoint("TOPLEFT", arena, "TOPRIGHT", MARGIN, 0)
+    ui.donts = Line(view)
     ui.donts:SetPoint("TOPLEFT", ui.dos, "BOTTOMLEFT", 0, -6)
-
-    ui.card = Card(view)
-    ui.card.frame:SetPoint("BOTTOMLEFT", arena, "BOTTOMRIGHT", MARGIN, -30)
+    ui.abilityHeading = Kit.Label(view, "", 12)
+    ui.abilityHeading:SetPoint("TOPLEFT", ui.donts, "BOTTOMLEFT", 0, -14)
+    ui.abilityHeading:SetTextColor(1, 0.82, 0)
     for index = 1, ABILITIES do
         local button = AbilityButton(view, index, onAbility)
-        button:SetPoint("BOTTOMLEFT", ui.card.frame, "TOPLEFT", (index - 1) * (ICON + 8) + 3, 10)
+        button:SetPoint("TOPLEFT", ui.abilityHeading, "BOTTOMLEFT", (index - 1) * (ICON + 6) + 2, -8)
         ui.abilityButtons[index] = button
     end
-    ui.abilityHeading = Kit.Label(view, "", 12)
-    ui.abilityHeading:SetPoint("BOTTOMLEFT", ui.card.frame, "TOPLEFT", 0, 10 + ICON + 9)
-    ui.abilityHeading:SetTextColor(1, 0.82, 0)
+    ui.card = Card(view)
+    ui.card.frame:SetPoint("TOPLEFT", ui.abilityHeading, "BOTTOMLEFT", 0, -(8 + ICON + 10))
     return ui
 end

@@ -8,8 +8,17 @@ C_Item.GetItemIconByID = function()
     error("GetItemIconByID refused", 0)
 end
 
+-- an opening that the client breaks half way is written down, and the next one works
+local request = C_Spell.RequestLoadSpellData
+C_Spell.RequestLoadSpellData = function()
+    error("request refused", 0)
+end
 Mock.Slash("/tactics")
-Mock.Click("PHASE 1")
+Mock.ExpectLine("! плеер: request refused")
+C_Spell.RequestLoadSpellData = request
+
+Mock.Slash("/tactics")
+Mock.Click("Phase 1")
 Mock.ExpectLine("! карты OnyxiasLair в клиенте нет (тайлов 0), арена без пола")
 Mock.Click(">")
 Mock.Click(">")
@@ -20,15 +29,16 @@ Mock.ExpectLine("! клиент не знает заклинания 18500")
 Mock.ExpectLine("! иконки предмета 16309 клиент не дал: GetItemIconByID refused")
 local abilities = {}
 for _, button in ipairs(Mock.Widgets("Button")) do
-    if button.selected and button.shown then abilities[#abilities + 1] = button end
+    if button.selected and Mock.Visible(button) then abilities[#abilities + 1] = button end
 end
 Mock.Expect(
     #abilities == 4 and abilities[2].icon.texture == "Interface\\Icons\\INV_Misc_QuestionMark",
     "an unknown spell keeps its place, under a question mark"
 )
--- its turn comes without a card and without an error
-Mock.Advance(2)
-Mock.Expect(abilities[2].selected.shown, "the unknown spell should take its turn")
+-- picked, it is on show without a card and without an error
+abilities[2].scripts.OnClick(abilities[2], "LeftButton")
+Mock.Advance(0.5)
+Mock.Expect(abilities[2].selected.shown, "the unknown spell should be the one picked out")
 local told = select(2, Mock.Journal():gsub("клиент не знает заклинания 18500", ""))
 Mock.Expect(told == 1, "an unknown spell is journalled once, was " .. told .. " times")
 local card
@@ -41,7 +51,9 @@ for _, line in ipairs(DontWipeDB.log) do
 end
 
 -- an error under the frame script reaches the journal, once
-Mock.Widgets("ModelSceneActor")[1].SetYaw = function()
+-- the actor of the window that opened, not of the one left half built
+local actors = Mock.Widgets("ModelSceneActor")
+actors[#actors].SetYaw = function()
     error("yaw refused")
 end
 Mock.Click("<")

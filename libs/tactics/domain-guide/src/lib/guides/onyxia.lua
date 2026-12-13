@@ -4,8 +4,8 @@ local _, ns = ...
 local Guide = ns.lib("tactics-domain-guide")
 
 -- She is tanked near the north wall with her head to the wall. The wall is 78 yd north of the arena's
--- centre and her nose is 18 yd ahead of her own centre (seen in game), so this leaves the tank 15 yd.
-local AT_WALL = { x = 0, y = 45 }
+-- centre and her nose is 18 yd ahead of her own centre (seen in game), so this leaves the tank 10 yd.
+local AT_WALL = { x = 0, y = 50 }
 
 -- At the entrance tokens are kept a label's width apart: 24 yd side by side, 20 yd one above the other.
 local AT_ENTRANCE = {
@@ -18,19 +18,19 @@ local AT_ENTRANCE = {
     ["melee-w"] = { x = -12, y = -70 },
     ["ranged-e"] = { x = 12, y = -70 },
 }
--- The tank stands between her nose and the wall. Her wings reach 20 yd to each side, so the others
+-- The tank stands at her nose, 19 yd from her centre: inside Wing Buffet's 20 yd, as on a pull. Her wings reach 20 yd to each side, so the others
 -- stand just outside them, and no further forward or back than 0.58 of their distance to her side:
 -- that keeps them out of both 120° cones. Both sides are safe, so melee, ranged and healers are shown
 -- on both.
 local IN_PLACE = {
-    tank = { x = 0, y = 70 },
-    backup = { x = 24, y = 52 },
-    ["melee-w"] = { x = -24, y = 43 },
-    ["melee-e"] = { x = 24, y = 34 },
-    ["ranged-w"] = { x = -44, y = 64 },
-    ["ranged-e"] = { x = 44, y = 64 },
-    ["healers-w"] = { x = -44, y = 22 },
-    ["healers-e"] = { x = 44, y = 22 },
+    tank = { x = 0, y = 69 },
+    backup = { x = 24, y = 57 },
+    ["melee-w"] = { x = -24, y = 48 },
+    ["melee-e"] = { x = 24, y = 39 },
+    ["ranged-w"] = { x = -44, y = 69 },
+    ["ranged-e"] = { x = 44, y = 69 },
+    ["healers-w"] = { x = -44, y = 27 },
+    ["healers-e"] = { x = 44, y = 27 },
 }
 local TANK_AT_WALL = {}
 for id, place in pairs(AT_ENTRANCE) do
@@ -38,7 +38,7 @@ for id, place in pairs(AT_ENTRANCE) do
 end
 TANK_AT_WALL.tank = IN_PLACE.tank
 
-local NORTH_WALL = { id = "wall", text = "NORTH WALL", tone = "note", x = 0, y = 80 }
+local NORTH_WALL = { id = "wall", text = "North wall", tone = "note", x = 0, y = 80 }
 
 Guide._shipped = Guide._shipped or {}
 table.insert(Guide._shipped, {
@@ -49,7 +49,7 @@ table.insert(Guide._shipped, {
     -- entry rules are Blizzard's own for Forever; the rest is what Forever kills were seen to use
     prep = {
         {
-            title = "TO ENTER",
+            title = "To enter",
             lines = {
                 {
                     item = 16309,
@@ -59,21 +59,21 @@ table.insert(Guide._shipped, {
             },
         },
         {
-            title = "BRING",
+            title = "Bring",
             lines = {
                 { item = 13457, text = "Greater Fire Protection Potion: drink it before she flies up." },
                 { text = "Fire resistance gear helps. There is no known minimum." },
             },
         },
         {
-            title = "FIRE RESISTANCE",
+            title = "Fire resistance",
             lines = {
                 { spell = 19900, text = "Fire Resistance Aura: +60 for the paladin's party within 30 yd." },
                 { spell = 10538, text = "Fire Resistance Totem: +60 for the shaman's party within 30 yd of it." },
             },
         },
         {
-            title = "FEAR IN PHASE 3",
+            title = "Fear in phase 3",
             lines = {
                 { spell = 6346, text = "Fear Ward on the tank before she lands." },
                 { spell = 8143, text = "Tremor Totem in the tank's group, within 30 yd of the tank." },
@@ -82,32 +82,32 @@ table.insert(Guide._shipped, {
         },
     },
     tokens = {
-        { id = "tank", role = "tank", label = "TANK" },
-        { id = "backup", role = "tank", label = "BACKUP TANK" },
-        { id = "melee-w", role = "melee", label = "MELEE" },
-        { id = "melee-e", role = "melee", label = "MELEE" },
-        { id = "ranged-w", role = "ranged", label = "RANGED" },
-        { id = "ranged-e", role = "ranged", label = "RANGED" },
-        { id = "healers-w", role = "healer", label = "HEALERS" },
-        { id = "healers-e", role = "healer", label = "HEALERS" },
+        { id = "tank", role = "tank", label = "Tank" },
+        { id = "backup", role = "tank", label = "Backup tank" },
+        { id = "melee-w", role = "melee", label = "Melee" },
+        { id = "melee-e", role = "melee", label = "Melee" },
+        { id = "ranged-w", role = "ranged", label = "Ranged" },
+        { id = "ranged-e", role = "ranged", label = "Ranged" },
+        { id = "healers-w", role = "healer", label = "Healers" },
+        { id = "healers-e", role = "healer", label = "Healers" },
     },
     scenes = {
         {
-            title = "PHASE 1",
+            title = "Phase 1",
             health = "100% to 65%",
             steps = {
                 {
-                    title = "THE PULL",
+                    title = "The pull",
                     dos = { "Tank runs in first, healers right behind." },
                     donts = { "Do not run past the tank." },
                     boss = { x = 2, y = 38, facing = 180, idle = 100 }, -- Sleep
                     tokens = AT_ENTRANCE,
                     zones = {},
-                    labels = { { id = "first", text = "TANK RUNS IN FIRST", tone = "note", x = 4, y = -16 } },
+                    labels = { { id = "first", text = "Tank runs in first", tone = "note", x = 4, y = -16 } },
                     abilities = {},
                 },
                 {
-                    title = "TURN HER TO THE WALL",
+                    title = "Turn her to the wall",
                     dos = { "Tank stands between her and the north wall, a few steps away from the wall." },
                     donts = { "Do not attack before she faces the wall." },
                     boss = { x = AT_WALL.x, y = AT_WALL.y, facing = 0 },
@@ -117,12 +117,12 @@ table.insert(Guide._shipped, {
                     abilities = {},
                 },
                 {
-                    title = "STAND AT HER SIDES",
+                    title = "Stand at her sides",
                     dos = {
-                        "Only the tank stands in front of her.",
-                        "Everyone else beside her, outside her wings.",
+                        "Tank alone in front. Raid outside her wings.",
+                        "Backup tank stays second on threat.",
                     },
-                    donts = { "Everyone but the tank: never in front of her or behind her." },
+                    donts = { "Stay clear of the tail." },
                     boss = { x = AT_WALL.x, y = AT_WALL.y, facing = 0 },
                     tokens = IN_PLACE,
                     -- from the client's spell data: 120° cones measured from her centre
@@ -155,10 +155,7 @@ table.insert(Guide._shipped, {
                             arc = 120,
                         },
                     },
-                    labels = {
-                        NORTH_WALL,
-                        { id = "tail", text = "TAIL SWEEP", tone = "danger", x = 0, y = 25 },
-                    },
+                    labels = { NORTH_WALL },
                     abilities = {
                         -- the four she uses before lift-off in Forever kill logs; Knock Away is seen
                         -- only after she lands at 40%
