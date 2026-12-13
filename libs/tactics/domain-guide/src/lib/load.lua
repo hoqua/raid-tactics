@@ -173,17 +173,13 @@ local function CheckGuide(raw)
         Unique(path .. ".id", tokenIDs, token.id)
     end)
 
-    local sceneIDs = {}
     List("guide.scenes", raw.scenes, 1, 6, function(scenePath, scene)
         Record(scenePath, scene, {
-            id = Id,
             title = Limited(Text, 12),
             -- when the scene runs, e.g. "100% to 65%"; may be left out
             health = Optional(Limited(Text, 24)),
             steps = Nothing,
         })
-        Unique(scenePath .. ".id", sceneIDs, scene.id)
-
         List(scenePath .. ".steps", scene.steps, 1, 9, function(stepPath, step)
             Record(stepPath, step, {
                 title = Limited(Text, 32),
@@ -212,14 +208,16 @@ local function CheckGuide(raw)
 
             local zoneIDs = {}
             List(stepPath .. ".zones", step.zones, 0, 12, function(path, zone)
-                if type(zone) ~= "table" then Refuse(path, "must be a table", zone) end
-                if not SHAPES[zone.shape] then Refuse(path .. ".shape", "must be circle or cone", zone.shape) end
-                local fields = { id = Id, shape = Nothing, radius = Limited(Number, 0.1, 1000) }
-                if zone.shape == "cone" then
-                    fields.facing = Facing
-                    fields.arc = Limited(Number, 1, 359)
-                end
-                Place(path, zone, fields)
+                local cone = type(zone) == "table" and zone.shape == "cone"
+                Place(path, zone, {
+                    id = Id,
+                    shape = function(fieldPath, field)
+                        if not SHAPES[field] then Refuse(fieldPath, "must be circle or cone", field) end
+                    end,
+                    radius = Limited(Number, 0.1, 1000),
+                    facing = cone and Facing or nil,
+                    arc = cone and Limited(Number, 1, 359) or nil,
+                })
                 Unique(path .. ".id", zoneIDs, zone.id)
             end)
 

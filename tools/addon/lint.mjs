@@ -3,6 +3,7 @@
 // syntax, module boundaries, members used across libs, globals, widget methods, events, templates.
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import api from '../wow-api/forever.json' with { type: 'json' };
 import {
   isRegistryAccess,
   parseLua,
@@ -20,10 +21,6 @@ import {
   loadOrder,
   loadProjects,
 } from './workspace.mjs';
-
-const api = JSON.parse(
-  readFileSync(path.join(ROOT, 'tools/wow-api/forever.json'), 'utf8'),
-);
 
 const LUA_GLOBALS = [
   ...['_G', 'assert', 'error', 'getmetatable', 'ipairs', 'next', 'pairs'],
@@ -56,8 +53,8 @@ const STRING_METHODS = [
   ...['byte', 'find', 'format', 'gmatch', 'gsub', 'len', 'lower'],
   ...['match', 'rep', 'reverse', 'sub', 'upper'],
 ];
-// Methods of objects that are not widgets (timers, vectors) and keys that frame templates add.
-const OTHER_MEMBERS = ['Cancel', 'SetSpellByID', 'TitleContainer', 'TitleText'];
+// Methods of objects that are not widgets (timers) and keys that frame templates add.
+const OTHER_MEMBERS = ['Cancel', 'TitleContainer', 'TitleText'];
 
 const clientGlobals = new Set([
   ...api.globals,

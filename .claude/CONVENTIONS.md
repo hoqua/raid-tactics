@@ -38,9 +38,9 @@ The owner's Nx architecture rules, applied here without Nx: the layout and `pnpm
 - **Avoid excessive library fragmentation.** A library is a meaningful boundary, not one function or one data table. Fold a small single-use piece into the library that uses it.
 - **Prefer colocation.** Keep an implementation, its data and its tests together.
 - **Respect platform boundaries.** The client's API is the platform. It is used in `ui`, `data-access` and `feature` libraries; lint keeps it out of `domain`.
-- **Prefer the tools that exist.** Extend `tools/addon` (lint, build, mock client) before adding another tool, and add a check only for a failure that has happened or cannot be seen by reading.
+- **Prefer the tools that exist.** Extend `tools/addon` (lint, build, unit runner, mock client) before adding another tool, and add a check only for a failure that has happened or cannot be seen by reading.
 - **Keep configuration centralized.** Formatting is `stylua.toml` and `.prettierrc`; architecture rules are in `tools/addon/workspace.mjs`. No per-project overrides.
-- **Validate architectural changes.** Run `pnpm quality` (lint, mock-client run of every app, formatting) before calling a change complete.
+- **Validate architectural changes.** Run `pnpm quality` (lint, unit tests, mock-client run of every app, formatting) before calling a change complete.
 
 ## Lua in this repo
 
@@ -56,6 +56,6 @@ The owner's Nx architecture rules, applied here without Nx: the layout and `pnpm
 
 ## WoW Forever
 
-- Combat data is closed to addons: no combat log, no unit positions in instances, and addon messages reportedly do not pass in instances (not yet checked by us). The player is local and is driven by time, the instance ID and `ENCOUNTER_START` / `BOSS_KILL`, never by reading the fight.
+- Combat data is closed to addons: no combat log, no unit positions in instances, and addon messages reportedly do not pass in instances (not yet checked by us). The player is local and never reads the fight: it is driven by the viewer's clicks and by time.
 - A green `pnpm quality` means the code loads and its paths run. What something looks like in the game is established only by a run in the game: say which of the two a claim rests on. Never launch the game; the user runs it.
 - FallenDungeonMap and ChocoBoard are All Rights Reserved: ideas only, no code or assets. The unrelated Raid Tactics addon already on CurseForge (Retail only, 2D diagrams) is MIT; ours was first called the same and is `DontWipe` for now.

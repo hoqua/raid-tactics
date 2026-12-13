@@ -14,12 +14,9 @@ import {
 } from './workspace.mjs';
 
 const projects = loadProjects();
-const requested = process.argv[2];
-if (requested) getProject(projects, requested); // an unknown name is an error, not an empty run
 let failed = 0;
 
 for (const project of projects.values()) {
-  if (requested && project.name !== requested) continue;
   const testDir = path.join(ROOT, project.root, 'test');
   if (!existsSync(testDir)) continue;
   const sources = [...loadOrder(projects, project.name), project.name]

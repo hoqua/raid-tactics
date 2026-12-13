@@ -2,7 +2,7 @@
 
 A World of Warcraft addon for WoW Forever that explains raid boss tactics inside the game: a top-down arena, the boss as a 3D model, role tokens that move, danger zones, phase tabs and short DO / DON'T captions.
 
-So far the repository holds the test bench (`TacticsProbe`) that checks in the game what the tactics player can be built on, and the shared libraries the player will reuse. See [what the bench found](docs/FINDINGS.md).
+The repository holds the tactics player (`DontWipe`, a working name), the test bench (`TacticsProbe`) that checks in the game what the player is built on, and the libraries both share. See [what the bench found](docs/FINDINGS.md).
 
 ## Run
 
@@ -16,15 +16,15 @@ pnpm to-game tactics      # the same for DontWipe
 
 The AddOns folder defaults to the macOS WoW Forever install; override it in `.local.env` (see [`.local.env.example`](.local.env.example)). `to-game` replaces only a folder it created itself; over a hand-made folder add `--force`.
 
-In the game: `/reload` picks up changed Lua, but new files or a changed `.toc` need a full client restart. Then `/tprobe`.
+In the game: `/reload` picks up changed Lua, but new files or a changed `.toc` need a full client restart. Then `/tactics` or `/tprobe`.
 
 ## Structure
 
 - `apps/tactics`: the `DontWipe` addon (working name), the tactics player. Open with `/tactics`.
 - `apps/probe`: the `TacticsProbe` addon. Its `.toc` header, the entry point `src/main.lua` (settings, saved variables, slash command) and the scenarios for the mock client in `smoke/`.
-- `libs/shared`: what the tactics player will reuse. `ui-stage` is a ModelScene with an orbit camera and 3D-to-screen projection, `ui-map-view` and `data-access-map-art` the client's own map tiles, `ui-kit` small widgets, `utils-log` the journal every app reports through.
-- `libs/probe`: the bench itself. `feature-bench` is the window and what it measures, `feature-auto-test` walks the bench through every view and takes screenshots, `feature-checks` is run 2: the questions the player must not guess (wedges, icons, fonts, spell data, true scale, how an animation ends), `ui-model-view` is a PlayerModel, which the bench uses to list a model's animations (a ModelScene actor cannot).
-- `libs/tactics`: the tactics player, in the making. `domain-guide` is the guide format: what a boss guide may contain, what a step looks like, how one step becomes the next, and the arithmetic between a guide's yards and the screen. Plain Lua with unit tests in `test/`; it ships the Onyxia guide. `ui-board` draws a picture's zones and tokens; `feature-player` is the window and the playback.
+- `libs/shared`: what both addons use. `ui-stage` is a ModelScene with an orbit camera, `ui-map-view` and `data-access-map-art` the client's own map tiles, `ui-kit` small widgets, `utils-log` the journal every app reports through.
+- `libs/probe`: the bench itself. `feature-bench` is the window and what it measures, `feature-auto-test` walks the bench through every view and takes screenshots, `ui-model-view` is a PlayerModel, which the bench uses to list a model's animations (a ModelScene actor cannot).
+- `libs/tactics`: the tactics player. `domain-guide` is the guide format: what a boss guide may contain, what a step looks like, how one step becomes the next, and the arithmetic between a guide's yards and the screen. Plain Lua with unit tests in `test/`; it ships the Onyxia guide. `ui-board` draws a picture's zones and tokens; `feature-player` is the window and the playback.
 - `tools/addon`: build, install, lint and the mock client. `tools/wow-api` holds the list of names the WoW Forever client exposes.
 
 A library is `libs/<scope>/<type>-<name>` with `src/index.lua` as its entry point and optional `src/lib/*.lua`. There is no config per library: its name, scope and type come from the folder, and its dependencies from the code. Lua has no imports, so files find each other through a small registry: `ns.lib("name")` is the library's own table, `ns.use("name")` another library's. The build follows the `ns.use` calls from an app, copies the app and everything it reaches into one addon folder, and writes the file list of the `.toc` in dependency order.
@@ -32,7 +32,7 @@ A library is `libs/<scope>/<type>-<name>` with `src/index.lua` as its entry poin
 ## Verify
 
 ```sh
-pnpm quality              # lint, mock-client run of every app, formatting
+pnpm quality              # lint, unit tests, mock-client run of every app, formatting
 pnpm lint                 # or: pnpm lint shared-ui-stage
 pnpm test                 # unit tests of the plain-Lua libraries, then every app's scenarios in the mock client
 pnpm test probe --verbose # one app, printing the addon's journal

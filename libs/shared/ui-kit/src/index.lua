@@ -1,8 +1,8 @@
--- Small widgets shared by every window: labels, buttons, titled panels, mouse dragging.
+-- Small widgets shared by every window: labels, buttons, titled panels.
 local ADDON, ns = ...
 local Kit = ns.lib("shared-ui-kit")
 
--- Has Cyrillic glyphs on every client locale, unlike the default UI fonts of an English client.
+-- Shows Cyrillic on an enUS client, as its stock fonts do (docs/FINDINGS.md).
 Kit.FONT = "Fonts\\ARIALN.TTF"
 -- A filled circle: role tokens, danger zones, markers.
 Kit.CIRCLE = "Interface\\CHARACTERFRAME\\TempPortraitAlphaMask"
@@ -47,28 +47,4 @@ function Kit.Panel(parent, title, width, height)
     caption:SetPoint("BOTTOMLEFT", panel, "TOPLEFT", 0, 3)
     caption:SetTextColor(1, 0.82, 0)
     return panel
-end
-
--- Left-button drag calls onDrag(dx, dy) in screen pixels; the wheel calls onWheel(delta).
-function Kit.Draggable(frame, onDrag, onWheel)
-    frame:EnableMouse(true)
-    frame:EnableMouseWheel(true)
-    frame:SetScript("OnMouseDown", function(self)
-        self.dragX, self.dragY = GetCursorPosition()
-    end)
-    frame:SetScript("OnMouseUp", function(self)
-        self.dragX = nil
-    end)
-    frame:HookScript("OnUpdate", function(self)
-        if not self.dragX then return end
-        local x, y = GetCursorPosition()
-        local dx, dy = x - self.dragX, y - self.dragY
-        if dx ~= 0 or dy ~= 0 then
-            self.dragX, self.dragY = x, y
-            onDrag(dx, dy)
-        end
-    end)
-    frame:SetScript("OnMouseWheel", function(_, delta)
-        onWheel(delta)
-    end)
 end

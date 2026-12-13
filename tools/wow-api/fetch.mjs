@@ -1,6 +1,6 @@
 // Refreshes tools/wow-api/forever.json: the names the WoW Forever client exposes to addons.
 // Lint checks every global, widget method, event and frame template against this list,
-// because the game cannot be launched from CI and a misspelt API name only fails in game.
+// because the game cannot be launched from here and a misspelt API name only fails in game.
 // Source: generated dumps of the client in Ketho/BlizzardInterfaceResources, branch `forever`.
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';

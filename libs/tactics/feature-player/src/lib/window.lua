@@ -17,13 +17,13 @@ local MARGIN = 16
 local ABILITIES = 6
 local ICON = 36
 local CARD_HEIGHT = 160
--- as many tabs as a guide of the format may need: preparation and six scenes
+-- seven tabs (preparation and the format's six scenes) fit the window's width
 local TAB_WIDTH = 110
-
 -- The column beside the arena is as tall as the arena and the step buttons under it: 510. The
 -- abilities hang from its bottom and take 227 (heading 12, gap 9, icons 36, gap 10, card 160). That
 -- leaves 283 at the top: the phase line 18, a title of two lines 56, and 198 for the twelve lines
 -- that three DO and three DON'T of the format's 80 bytes wrap to at this width.
+
 local function Line(view, colour)
     local line = Kit.Label(view, "", 13)
     line:SetWidth(SIDE)
@@ -80,7 +80,7 @@ end
 --   sceneView = the frame of all that follows, arena, mapView, board, stage, previous, following, stepLabel,
 --   phase, title, dos, donts, abilityHeading, abilityButtons = { { icon, selected }, ... }, card =
 --   { frame, name, facts, description } }: dos and donts are one label each, a line of text per DO or
--- DON'T. The arena is on the left; the step's words and the boss's abilities are in a column beside it.
+-- DON'T.
 -- onPrep(), onScene(index), onStep(delta) and onAbility(index) are called on clicks.
 function Player._BuildWindow(guide, onPrep, onScene, onStep, onAbility)
     local ui = { tabs = {}, abilityButtons = {} }
@@ -111,10 +111,17 @@ function Player._BuildWindow(guide, onPrep, onScene, onStep, onAbility)
     tinsert(UISpecialFrames, name) -- closes on Escape
 
     local last
+    local function PlaceTab(tab)
+        if last then
+            tab:SetPoint("LEFT", last, "RIGHT", 4, 0)
+        else
+            tab:SetPoint("TOPLEFT", window, "TOPLEFT", MARGIN, -30)
+        end
+        last = tab
+    end
     if #guide.prep > 0 then
         ui.prepTab = Kit.Button(window, "PREP", TAB_WIDTH, Log.Guard("вкладка PREP", onPrep))
-        ui.prepTab:SetPoint("TOPLEFT", window, "TOPLEFT", MARGIN, -30)
-        last = ui.prepTab
+        PlaceTab(ui.prepTab)
         ui.prepView = Player._BuildPrep(window, guide.prep)
         ui.prepView:SetPoint("TOPLEFT", window, "TOPLEFT", MARGIN, -60)
         ui.prepView:SetSize(ARENA + SIDE + MARGIN, ARENA)
@@ -128,12 +135,8 @@ function Player._BuildWindow(guide, onPrep, onScene, onStep, onAbility)
                 onScene(index)
             end)
         )
-        if last then
-            tab:SetPoint("LEFT", last, "RIGHT", 4, 0)
-        else
-            tab:SetPoint("TOPLEFT", window, "TOPLEFT", MARGIN, -30)
-        end
-        ui.tabs[index], last = tab, tab
+        PlaceTab(tab)
+        ui.tabs[index] = tab
     end
 
     -- everything about the scene on show sits in one frame, so that the preparation view can take its place

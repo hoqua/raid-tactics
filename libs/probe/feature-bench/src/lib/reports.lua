@@ -26,8 +26,6 @@ function Bench._ReportClient()
         instanceName,
         instanceID
     )
-    -- nil inside instances on WoW Forever
-    Log.Write("карта игрока (uiMapID): %s", C_Map.GetBestMapForUnit("player") or "нет")
     Log.Write(
         "масштаб интерфейса %s, экран %sx%s",
         UIParent:GetEffectiveScale(),
@@ -39,15 +37,9 @@ end
 -- Looks for the lair's map among the client's classic tiles. Returns the map source, or nil if a tile is missing.
 function Bench._ReportMap()
     local folder = Bench._config.legacyFolder
-    local source, found, fileIDs = MapArt.FromLegacyFolder(folder)
+    local source, found = MapArt.FromLegacyFolder(folder)
     Log.Write("== Карта логова ==")
-    Log.Write(
-        "  Interface\\WorldMap\\%s: найдено тайлов %s из %s (файлы: %s)",
-        folder,
-        found,
-        #fileIDs,
-        table.concat(fileIDs, " ")
-    )
+    Log.Write("  Interface\\WorldMap\\%s: найдено тайлов: %s", folder, found)
     Log.Write(
         "  ИТОГ карта: %s",
         source and "тайлы клиента"

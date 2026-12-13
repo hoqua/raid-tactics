@@ -9,7 +9,7 @@ local ModelView = ns.use("probe-ui-model-view")
 local Stage = ns.use("shared-ui-stage")
 
 local PANEL = 310
-local HINT = "Тяни модель левой кнопкой: вращение и наклон. Колесо: зум. Поставь вид сверху и нажми "
+local HINT = "Тяни модель в сцене левой кнопкой: вращение и наклон. Колесо: зум. Поставь вид сверху и нажми "
     .. "«Записать вид» или запусти автотест. В конце набери /reload, и результат сохранится."
 
 -- Every control is made here, so that an error in any handler lands in the journal (see Log.Guard).
@@ -17,11 +17,37 @@ local function Button(parent, text, width, onClick)
     return Kit.Button(parent, text, width, Log.Guard(text, onClick))
 end
 
-local function Draggable(frame, label, onDrag, onWheel)
-    Kit.Draggable(
-        frame,
-        Log.Guard(label .. ": вращение", onDrag),
-        Log.Guard(label .. ": колесо", onWheel)
+-- Left-button drag turns and tilts the scene's camera; the wheel moves it nearer or further.
+local function AddCameraMouse(stage)
+    local frame, camera = stage.frame, stage.camera
+    local onDrag = Log.Guard("ModelScene: вращение", function(dx, dy)
+        camera.yaw = camera.yaw - dx * 0.01
+        camera.pitch = math.max(-math.pi / 2, math.min(math.pi / 2, camera.pitch + dy * 0.01))
+        stage:ApplyCamera()
+    end)
+    frame:EnableMouse(true)
+    frame:EnableMouseWheel(true)
+    frame:SetScript("OnMouseDown", function(self)
+        self.dragX, self.dragY = GetCursorPosition()
+    end)
+    frame:SetScript("OnMouseUp", function(self)
+        self.dragX = nil
+    end)
+    frame:HookScript("OnUpdate", function(self)
+        if not self.dragX then return end
+        local x, y = GetCursorPosition()
+        local dx, dy = x - self.dragX, y - self.dragY
+        if dx ~= 0 or dy ~= 0 then
+            self.dragX, self.dragY = x, y
+            onDrag(dx, dy)
+        end
+    end)
+    frame:SetScript(
+        "OnMouseWheel",
+        Log.Guard("ModelScene: колесо", function(_, delta)
+            camera.dist = math.max(0.5, camera.dist * (delta > 0 and 0.9 or 1.1))
+            stage:ApplyCamera()
+        end)
     )
 end
 
@@ -43,30 +69,16 @@ local function BuildModelPanel(window, mapPanel)
     local ui = Bench._ui
     local panel = Kit.Panel(window, "PlayerModel (так делают все аддоны в Forever)", PANEL, PANEL)
     panel:SetPoint("TOPLEFT", mapPanel, "TOPRIGHT", 14, 0)
-    local view = ModelView.Create(panel)
-    ui.modelView = view
-    view.frame:SetAllPoints(panel)
-    Draggable(view.frame, "PlayerModel", function(dx, dy)
-        view.facing = view.facing + dx * 0.01
-        view.pitch = view.pitch + dy * 0.01
-        view:Apply()
-    end, function(delta)
-        view.zoom = view.zoom + delta * (IsShiftKeyDown() and 5 or 0.5)
-        view:Apply()
-    end)
+    ui.modelView = ModelView.Create(panel)
+    ui.modelView.frame:SetAllPoints(panel)
     return panel
 end
 
--- Layers, bottom to top: the map with a red zone, the 3D scene, then 2D marks. The panel answers
--- whether a model is drawn over textures below it and under textures above it.
+-- The map lies a few frame levels under the scene, so the model is drawn over it.
 local function BuildScenePanel(window, modelPanel)
     local ui = Bench._ui
-    local panel = Kit.Panel(
-        window,
-        "ModelScene (камера сверху + карта под моделью + 2D поверх)",
-        PANEL,
-        PANEL
-    )
+    local panel =
+        Kit.Panel(window, "ModelScene (камера сверху + карта под моделью)", PANEL, PANEL)
     panel:SetPoint("TOPLEFT", modelPanel, "TOPRIGHT", 14, 0)
     local level = panel:GetFrameLevel()
 
@@ -74,52 +86,11 @@ local function BuildScenePanel(window, modelPanel)
     ui.floorView.clip:SetAllPoints(panel)
     ui.floorView.clip:SetFrameLevel(level + 1)
     ui.floorView.clip:Hide()
-    local zone = ui.floorView.clip:CreateTexture(nil, "ARTWORK")
-    zone:SetTexture(Kit.CIRCLE)
-    zone:SetVertexColor(1, 0.2, 0.15, 0.45)
-    zone:SetSize(120, 120)
-    zone:SetPoint("CENTER", panel, "CENTER", 0, 0)
 
-    local stage = Stage.Create(panel)
-    ui.stage = stage
-    local camera = stage.camera
-    stage.frame:SetAllPoints(panel)
-    stage.frame:SetFrameLevel(level + 3)
-    Draggable(stage.frame, "ModelScene", function(dx, dy)
-        camera.yaw = camera.yaw - dx * 0.01
-        camera.pitch = math.max(-math.pi / 2, math.min(math.pi / 2, camera.pitch + dy * 0.01))
-        stage:ApplyCamera()
-        Bench._UpdateMarker()
-    end, function(delta)
-        if IsShiftKeyDown() then
-            camera.fov = math.max(0.05, math.min(1.5, camera.fov - delta * 0.05))
-        else
-            camera.dist = math.max(0.5, camera.dist * (delta > 0 and 0.9 or 1.1))
-        end
-        stage:ApplyCamera()
-        Bench._UpdateMarker()
-    end)
-    local tick = Log.Guard("кадр сцены", Bench._Tick)
-    stage.frame:HookScript("OnUpdate", function(_, elapsed)
-        tick(elapsed)
-    end)
-
-    local overlay = CreateFrame("Frame", nil, panel)
-    ui.overlay = overlay
-    overlay:SetAllPoints(panel)
-    overlay:SetFrameLevel(level + 6)
-    local token = overlay:CreateTexture(nil, "ARTWORK")
-    token:SetTexture(Kit.CIRCLE)
-    token:SetVertexColor(0.3, 0.6, 1, 1)
-    token:SetSize(26, 26)
-    token:SetPoint("CENTER", panel, "CENTER", -70, -70)
-    local tokenText = Kit.Label(overlay, "TANK", 11)
-    tokenText:SetPoint("TOP", token, "BOTTOM", 0, -1)
-    ui.marker = overlay:CreateTexture(nil, "OVERLAY")
-    ui.marker:SetTexture(Kit.CIRCLE)
-    ui.marker:SetVertexColor(1, 0.9, 0.1, 0.9)
-    ui.marker:SetSize(12, 12)
-    ui.marker:Hide()
+    ui.stage = Stage.Create(panel)
+    ui.stage.frame:SetAllPoints(panel)
+    ui.stage.frame:SetFrameLevel(level + 3)
+    AddCameraMouse(ui.stage)
 end
 
 -- Row 1: animations on the left, camera tilt on the right. Returns the row's first button.
@@ -183,21 +154,14 @@ local function BuildActionRow(window, above)
             "Пауза",
             70,
             function()
-                Bench.SetPaused(not state.paused)
-            end,
-        },
-        {
-            "Движение по кругу",
-            140,
-            function()
-                Bench.SetMoving(not state.moving)
+                Bench._SetPaused(not state.paused)
             end,
         },
         {
             "Карта под сценой",
             130,
             function()
-                Bench.SetFloor(not Bench.IsFloorShown())
+                Bench.SetFloor(not ui.floorView.clip:IsShown())
             end,
         },
         { "Записать вид", 110, Bench.LogView },

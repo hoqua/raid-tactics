@@ -28,12 +28,6 @@ local function CutWedge(texture, facing, arc)
     texture:SetRadialProgressBarPercent(arc / 360)
 end
 
-local function Disc(frame, layer)
-    local disc = frame:CreateTexture(nil, layer)
-    disc:SetTexture(Kit.CIRCLE)
-    return disc
-end
-
 -- One widget per id, made on first use and hidden while its id is not in the picture.
 local function Sweep(pool, seen)
     for id, widget in pairs(pool) do
@@ -48,7 +42,8 @@ local function DrawZones(board, zones, pixelsPerYard)
         local id = zone.shape .. ":" .. zone.id
         local disc = board.zones[id]
         if not disc then
-            disc = Disc(board.floor, "ARTWORK")
+            disc = board.floor:CreateTexture(nil, "ARTWORK")
+            disc:SetTexture(Kit.CIRCLE)
             disc:SetVertexColor(ZONE_COLOUR[1], ZONE_COLOUR[2], ZONE_COLOUR[3])
             board.zones[id] = disc
         end

@@ -1,7 +1,7 @@
 local _, ns = ...
 local Guide = ns.use("tactics-domain-guide")
 
--- The smallest guide the format accepts; tests copy it and break one thing.
+-- A small guide that uses every field of the format; tests copy it and break one thing.
 local function Valid()
     return {
         id = "boss",
@@ -24,7 +24,6 @@ local function Valid()
         },
         scenes = {
             {
-                id = "p1",
                 title = "PHASE 1",
                 health = "100% to 65%",
                 steps = {
@@ -74,7 +73,7 @@ end
 
 Test.Case("a valid guide loads and is returned as it is", function()
     local raw = Valid()
-    Test.Equal(Guide.Load(raw), Valid())
+    Test.Equal(Guide.Load(raw) == raw, true)
     Test.Equal(raw, Valid())
 end)
 
@@ -173,22 +172,6 @@ Test.Case("a step that does not exist raises", function()
     end, "no step 1 in scene 2")
 end)
 
-Test.Case("a blend starts at one picture and ends at the other", function()
-    local guide = Guide.Load(Valid())
-    local first, second = Guide.Picture(guide, 1, 1), Guide.Picture(guide, 1, 2)
-    local start = Guide.Blend(first, second, 0)
-    Test.Equal(start.boss, first.boss)
-    Test.Equal(start.zones[1], first.zones[1])
-    Test.Equal(start.tokens[1], first.tokens[1])
-    local finish = Guide.Blend(first, second, 1)
-    Test.Equal(finish.boss, second.boss)
-    Test.Equal(finish.tokens, second.tokens)
-    Test.Equal(finish.zones, second.zones)
-    -- beyond the ends it stays at the ends
-    Test.Equal(Guide.Blend(first, second, -1).boss, first.boss)
-    Test.Equal(Guide.Blend(first, second, 7).boss, second.boss)
-end)
-
 Test.Case("halfway everything is halfway, and facings turn the short way", function()
     local guide = Guide.Load(Valid())
     local half = Guide.Blend(Guide.Picture(guide, 1, 1), Guide.Picture(guide, 1, 2), 0.5)
@@ -234,7 +217,7 @@ Test.Case("a blended picture can be the start of the next blend", function()
     Test.Equal({ fading.zones[2].id, fading.zones[2].alpha }, { "pool", 0.25 })
 end)
 
-Test.Case("scale follows the shorter side of the view", function()
+Test.Case("scale follows the shorter side of the view, wide or tall", function()
     local arena = { mapWidth = 483, radius = 80 }
     local square, squareZoom = Guide.Scale(arena, 310, 310)
     Test.Near(square, 1.9375)
@@ -242,6 +225,9 @@ Test.Case("scale follows the shorter side of the view", function()
     local wide, wideZoom = Guide.Scale(arena, 620, 310)
     Test.Near(wide, 1.9375)
     Test.Near(wideZoom, 483 * 1.9375 / 620)
+    local tall, tallZoom = Guide.Scale(arena, 310, 620)
+    Test.Near(tall, 1.9375)
+    Test.Near(tallZoom, 483 * 1.9375 / 310)
 end)
 
 Test.Case("the stage has north along x and west along y", function()
@@ -255,7 +241,7 @@ Test.Case("the stage has north along x and west along y", function()
     Test.Near(yaw, -math.pi / 2) -- turning clockwise is a negative yaw
 end)
 
-Test.Case("zones that share an id but not a shape cross-fade, as between two scenes", function()
+Test.Case("zones that share an id but not a shape cross-fade, as between two steps", function()
     local guide = Guide.Load(Valid())
     local cone = Guide.Picture(guide, 1, 1)
     local circle = Guide.Picture(guide, 1, 1)
@@ -278,7 +264,7 @@ Test.Case("lists with holes, fractional keys or too many entries are refused", f
     end, "guide.tokens must be a list without gaps or named keys")
     Refused(function(raw)
         for index = 2, 7 do
-            raw.scenes[index] = { id = "p" .. index, title = "T", steps = raw.scenes[1].steps }
+            raw.scenes[index] = { title = "T", steps = raw.scenes[1].steps }
         end
     end, "guide.scenes must hold 1 to 6 entries, got 7")
     Refused(function(raw)
@@ -463,10 +449,7 @@ Test.Case("texts and ids have maximum lengths, and ids are checked to their end"
     end, "guide.id must be an id of a-z, 0-9 and '-', at most 32 long, got boss!")
 end)
 
-Test.Case("scene ids and zone ids are unique where they must be", function()
-    Refused(function(raw)
-        raw.scenes[2] = { id = "p1", title = "AGAIN", steps = raw.scenes[1].steps }
-    end, "guide.scenes[2].id 'p1' is already used")
+Test.Case("zone ids are unique within a step", function()
     Refused(function(raw)
         raw.scenes[1].steps[2].zones[2].id = "front"
     end, "guide.scenes[1].steps[2].zones[2].id 'front' is already used")
@@ -495,6 +478,9 @@ Test.Case("the ends of a blend are exact and hold nothing invisible", function()
     Test.Equal(Guide.Blend(second, first, 1), first)
     Test.Equal(Guide.Blend(first, second, 1), second)
     Test.Equal(Guide.Blend(first, second, 0), first)
+    -- beyond the ends it stays at the ends
+    Test.Equal(Guide.Blend(first, second, -1), first)
+    Test.Equal(Guide.Blend(first, second, 7), second)
     -- a facing ends on the value asked for, never on 360
     first.boss.facing, second.boss.facing = 1.4, 0
     Test.Equal(Guide.Blend(first, second, 1).boss.facing, 0)
@@ -528,17 +514,9 @@ Test.Case("tokens keep the guide's order whichever way they blend, and alphas mo
     Test.Near(Guide.Blend(first, dim, 0.5).tokens[2].alpha, 0.2)
 end)
 
-Test.Case("scale uses the height when the view is taller than wide", function()
-    local tall, zoom = Guide.Scale({ mapWidth = 483, radius = 80 }, 310, 620)
-    Test.Near(tall, 1.9375)
-    Test.Near(zoom, 483 * 1.9375 / 310)
-end)
-
-Test.Case("what may be left out may be: a scene's health, an idle, an ability's zone and animation", function()
+Test.Case("a scene's health may be left out", function()
     local raw = Valid()
     raw.scenes[1].health = nil
-    raw.scenes[1].steps[1].boss.idle = nil
-    raw.scenes[1].steps[2].abilities = { { spell = 7 } }
     Test.Equal(Guide.Load(raw), raw)
 end)
 
@@ -615,7 +593,6 @@ Test.Case("labels move, enter and leave as tokens do", function()
     Test.Equal({ half.labels[2].id, half.labels[2].tone, half.labels[2].alpha }, { "fire", "danger", 0.5 })
     local back = Guide.Blend(second, first, 0.5)
     Test.Equal({ back.labels[2].id, back.labels[2].x, back.labels[2].alpha }, { "fire", -30, 0.5 })
-    Test.Equal(Guide.Blend(second, first, 1).labels, first.labels)
 end)
 
 Test.Case("the preparation list is checked: groups, lines, one icon a line", function()

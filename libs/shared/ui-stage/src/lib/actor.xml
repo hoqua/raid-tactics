@@ -4,10 +4,6 @@ UI.xsd">
 	     animation to the actor's own OnAnimFinished, which the stage sets (see index.lua). -->
 	<Actor name="@ADDON@StageActorTemplate" virtual="true">
 		<Scripts>
-			<!-- proof that the client runs this template's scripts at all -->
-			<OnModelLoaded>
-				self.templateScripts = true
-			</OnModelLoaded>
 			<OnAnimFinished>
 				self:OnAnimFinished()
 			</OnAnimFinished>

@@ -89,7 +89,7 @@ local function Copy(entry, alpha)
     return copy
 end
 
--- A token or a label: it keeps what the new one says and moves from the old place.
+-- Anything with a place: it keeps what the new one says and moves from the old place.
 local function MoveMark(old, new, share)
     local mark = Copy(new, Mix(old.alpha, new.alpha, share))
     mark.x, mark.y = Mix(old.x, new.x, share), Mix(old.y, new.y, share)
@@ -97,8 +97,7 @@ local function MoveMark(old, new, share)
 end
 
 local function MoveZone(old, new, share)
-    local zone = Copy(new, Mix(old.alpha, new.alpha, share))
-    zone.x, zone.y = Mix(old.x, new.x, share), Mix(old.y, new.y, share)
+    local zone = MoveMark(old, new, share)
     zone.radius = Mix(old.radius, new.radius, share)
     if new.shape == "cone" then
         zone.facing = MixFacing(old.facing, new.facing, share)

@@ -1,4 +1,4 @@
--- Animation names by ID: the client's AnimationData enumeration (0 = Stand). Generated; do not edit by hand.
+-- Animation names by ID: the client's AnimationData enumeration (0 = Stand).
 local _, ns = ...
 local Bench = ns.lib("probe-feature-bench")
 

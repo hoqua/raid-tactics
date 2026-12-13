@@ -3,21 +3,13 @@
 -- not that it looks right in the game.
 local DO = "|A:common-icon-checkmark:14:14|a "
 local DONT = "|A:common-icon-redx:14:14|a "
-local function Journal()
-    return table.concat(DontWipeDB.log or {}, "\n")
-end
-
-local function ExpectLine(text)
-    Mock.Expect(Journal():find(text, 1, true) ~= nil, "journal has no line with: " .. text .. "\n" .. Journal())
-end
-
 local function Near(value, expected)
     return type(value) == "number" and math.abs(value - expected) < 0.001
 end
 
 local function Text(fragment)
     for _, text in ipairs(Mock.Widgets("FontString")) do
-        if text.shown and (text.text or ""):find(fragment, 1, true) then return text end
+        if Mock.Visible(text) and (text.text or ""):find(fragment, 1, true) then return text end
     end
     Mock.Expect(false, "no text on screen with: " .. fragment)
     return {}
@@ -107,8 +99,8 @@ local function OnCard(expected)
     )
 end
 
-Mock.spells[18500] = { name = "Wing Buffet", iconID = 136002, castTime = 1500, minRange = 0, maxRange = 7.5 }
-Mock.spells[15847] = { name = "Tail Sweep", iconID = 136000, castTime = 0, minRange = 0, maxRange = 30 }
+Mock.spells[18500] = { name = "Wing Buffet", iconID = 136002, castTime = 1500, maxRange = 7.5 }
+Mock.spells[15847] = { name = "Tail Sweep", iconID = 136000, castTime = 0, maxRange = 30 }
 Mock.spells[19983] = { name = "Cleave", iconID = 136001 }
 Mock.itemIcons[16309], Mock.itemIcons[13457] = 133345, 134787
 
@@ -116,7 +108,7 @@ Mock.Slash("/tactics")
 local scale = 480 / 170 -- pixels per yard: 480 px across an arena of radius 85
 local actor = Mock.Widgets("ModelSceneActor")[1]
 local scene = Mock.Widgets("ModelScene")[1]
-ExpectLine("плеер открыт: Onyxia")
+Mock.ExpectLine("плеер открыт: Onyxia")
 Mock.Expect(
     Near(scene.cameraPitch, math.pi / 2) and Near(scene.cameraYaw, 0),
     "the camera should look straight down, north up"
@@ -143,7 +135,7 @@ Mock.Click("PHASE 1")
 
 -- step 1, the pull: she sleeps at her resting place, facing south; no zones, no abilities
 Mock.Advance(1.5)
-ExpectLine("шаг 1 из сцены 1 показан")
+Mock.ExpectLine("шаг 1 из сцены 1 показан")
 Text("STEP 1/3")
 Text("PHASE 1  ·  100% to 65%")
 Text("THE PULL")
@@ -177,7 +169,7 @@ local moving = Tokens("MELEE")[1].point[5]
 Mock.Expect(moving > -70 * scale and moving < 43 * scale, "melee should be on the way between two steps")
 Mock.Expect(actor.animation == 0, "she should stand while things move")
 Mock.Advance(0.5)
-ExpectLine("шаг 3 из сцены 1 показан")
+Mock.ExpectLine("шаг 3 из сцены 1 показан")
 Text("STEP 3/3")
 Text("STAND AT HER SIDES")
 Text("ABILITIES")
@@ -198,11 +190,11 @@ Mock.Expect(Selected() == 1, "the breath should be the one picked out, is " .. S
 Mock.Expect(actor.animation == 182, "she should breathe fire")
 local zones = Zones()
 Mock.Expect(#zones == 3, "step 3 shows breath, tail and buffet")
-At(zones[1] or {}, 0, 45 * scale, "the breath cone's apex")
-Mock.Expect(Near((zones[1] or {}).width, 2 * 45 * scale), "the breath reaches 45 yd")
+At(zones[1], 0, 45 * scale, "the breath cone's apex")
+Mock.Expect(Near(zones[1].width, 2 * 45 * scale), "the breath reaches 45 yd")
 -- a 120° wedge pointing north: a third of the circle, starting a third of the way round from the bottom
 Mock.Expect(
-    Near((zones[1] or {}).radialPercent, 1 / 3) and Near((zones[1] or {}).radialStart, 1 / 3),
+    Near(zones[1].radialPercent, 1 / 3) and Near(zones[1].radialStart, 1 / 3),
     "the breath should be cut to 120° north"
 )
 Mock.Expect(
@@ -226,7 +218,10 @@ Mock.Advance(0.6)
 Mock.Expect(Selected() == 2, "Wing Buffet should be next, is " .. Selected())
 Mock.Expect(actor.animation == 181, "she should play the buffet's animation")
 zones = Zones()
-Mock.Expect(Near(zones[1].alpha, 0.12) and Near(zones[3].alpha, 0.4), "only the buffet is lit")
+Mock.Expect(
+    Near(zones[1].alpha, 0.12) and Near(zones[2].alpha, 0.12) and Near(zones[3].alpha, 0.4),
+    "only the buffet is lit"
+)
 OnCard("Wing Buffet")
 OnCard("7.5 yd range  ·  1.5 sec cast")
 Mock.Advance(4)
@@ -236,7 +231,10 @@ OnCard("30 yd range  ·  Instant")
 Mock.Advance(4)
 Mock.Expect(Selected() == 4, "Cleave should be next, is " .. Selected())
 zones = Zones()
-Mock.Expect(Near(zones[1].alpha, 0.12) and Near(zones[2].alpha, 0.12), "an ability without a zone lights none")
+Mock.Expect(
+    Near(zones[1].alpha, 0.12) and Near(zones[2].alpha, 0.12) and Near(zones[3].alpha, 0.12),
+    "an ability without a zone lights none"
+)
 -- the client gave neither range nor cast time for this one: the line of facts is empty, not wrong
 OnCard("Cleave")
 OnCard("")
@@ -313,7 +311,5 @@ Mock.Expect(not DontWipeFrame:IsShown(), "/tac should hide the window")
 DontWipe_Toggle()
 Mock.Expect(DontWipeFrame:IsShown(), "the compartment button should show it again")
 
-for _, line in ipairs(DontWipeDB.log) do
-    Mock.Expect(not line:find("!", 1, true), "journal reports a failure: " .. line)
-end
-Mock.Note(Journal())
+Mock.ExpectNoFailures()
+Mock.Note(Mock.Journal())

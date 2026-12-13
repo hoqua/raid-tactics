@@ -1,64 +1,44 @@
--- The ModelScene panel: the camera, the map under the scene,
--- and the yellow mark that shows whether 2D can be tied to a 3D position.
+-- The ModelScene panel: its actor, the camera and the map under the scene.
 local _, ns = ...
 local Bench = ns.lib("probe-feature-bench")
 
 local Log = ns.use("shared-utils-log")
 
--- Moves the yellow mark to where the scene draws the first actor's position.
--- If the mark stays under the model as it moves, tokens and zones can follow models.
-function Bench._UpdateMarker()
-    local ui = Bench._ui
-    local actor = ui.stage.actors[1]
-    if not actor then return end
-    local offsetX, offsetY = ui.stage:Project(actor:GetPosition())
-    if not offsetX then
-        ui.marker:Hide()
-        return
-    end
-    ui.marker:ClearAllPoints()
-    ui.marker:SetPoint("CENTER", ui.stage.frame, "BOTTOMLEFT", offsetX, offsetY)
-    ui.marker:Show()
+-- Calls onDone(loaded, seconds) once: when the actor's model is ready, or after `timeout` seconds.
+local function WhenLoaded(actor, timeout, onDone)
+    local waited, ticker = 0, nil
+    ticker = C_Timer.NewTicker(0.25, function()
+        waited = waited + 0.25
+        local loaded = actor:IsLoaded() == true
+        if loaded or waited >= timeout then
+            ticker:Cancel()
+            onDone(loaded, waited)
+        end
+    end)
 end
 
--- Called every frame: carries the first actor around a circle while movement is on.
-function Bench._Tick(elapsed)
-    local state, stage = Bench._state, Bench._ui.stage
-    local actor = stage.actors[1]
-    if state.moving and actor then
-        state.moveAngle = state.moveAngle + elapsed * 0.6
-        local radius, angle = stage.size * 0.5, state.moveAngle
-        actor:SetPosition(math.cos(angle) * radius, math.sin(angle) * radius, 0)
-        actor:SetYaw(angle + math.pi / 2)
-    end
-    Bench._UpdateMarker()
-end
-
--- The bench's resting view: the whole model from the side. Returns its bounding box, or nil if the
--- client gave none and a remembered size was used instead.
-function Bench._FrameModel()
-    local stage = Bench._ui.stage
-    local box = stage:Bounds(stage.actors[1])
-    if box then
-        stage:Frame(box)
-    else
-        -- Onyxia measured about 30 long and 15 tall
-        stage.size, stage.camera.tz = 30, 6
-    end
+-- Sets the bench's resting view, the whole model from the side, and returns the loaded actor's bounding
+-- box { x1, y1, z1, x2, y2, z2 } in scene units. The client answers with six numbers on build 71346;
+-- the API documents two vectors.
+local function FrameModel(stage, actor)
+    local box = { actor:GetActiveBoundingBox() }
+    stage.size = math.max(box[4] - box[1], box[5] - box[2], box[6] - box[3], 1)
     local camera = stage.camera
-    camera.yaw, camera.pitch, camera.tx, camera.ty = math.pi, 0, 0, 0
+    camera.yaw, camera.pitch, camera.tz = math.pi, 0, (box[3] + box[6]) / 2
     stage:Fit(1.4)
     stage:ApplyCamera()
     return box
 end
 
 function Bench._LoadScene()
-    local config, state, stage = Bench._config, Bench._state, Bench._ui.stage
+    local config, state, ui = Bench._config, Bench._state, Bench._ui
+    local stage = ui.stage
     Log.Write("== ModelScene ==")
     local actor, accepted = stage:AddActor(config.displayID)
+    ui.actor = actor
     Log.Write("  актёр создан, SetModelByCreatureDisplayID(%s) вернул %s", config.displayID, accepted)
     stage:ApplyCamera()
-    stage:WhenLoaded(
+    WhenLoaded(
         actor,
         6,
         Log.Guard("загрузка ModelScene", function(loaded, waited)
@@ -73,19 +53,9 @@ function Bench._LoadScene()
                 actor:GetModelFileID()
             )
             Log.Write(
-                "  скрипты шаблона актёра клиент %s",
-                actor.templateScripts and "выполняет"
-                    or "НЕ выполняет (конец анимации не придёт)"
+                "  габариты модели: от (%s, %s, %s) до (%s, %s, %s)",
+                unpack(FrameModel(stage, actor), 1, 6)
             )
-            local box = Bench._FrameModel()
-            if box then
-                Log.Write("  габариты модели: от (%s, %s, %s) до (%s, %s, %s)", unpack(box, 1, 6))
-            else
-                Log.Write(
-                    "  ! габаритов нет, камера ставится по запасному размеру %s",
-                    stage.size
-                )
-            end
             actor:SetAnimation(state.animation, 0, 1, 0)
             C_Timer.After(
                 3,
@@ -102,19 +72,12 @@ function Bench.IsReady()
     return Bench._ui.modelView.ready and Bench._state.sceneReady
 end
 
--- Tilts both 3D panels: the PlayerModel itself and the scene's camera.
+-- Tilts the scene's camera.
 function Bench.SetPitch(degrees)
-    local ui = Bench._ui
-    local pitch = math.rad(degrees)
-    ui.modelView.pitch = pitch
-    ui.modelView:Apply()
-    ui.stage.camera.pitch = pitch
-    ui.stage:ApplyCamera()
-    Bench._UpdateMarker()
-    Log.Write(
-        "наклон %s° выставлен обеим панелям (PlayerModel:SetPitch и камера сцены)",
-        degrees
-    )
+    local stage = Bench._ui.stage
+    stage.camera.pitch = math.rad(degrees)
+    stage:ApplyCamera()
+    Log.Write("наклон камеры сцены: %s°", degrees)
 end
 
 -- Sets the scene camera's distance so that `factor` model sizes fit; applied by the next SetPitch.
@@ -122,52 +85,29 @@ function Bench.FitDistance(factor)
     Bench._ui.stage:Fit(factor)
 end
 
--- Shows or hides the lair map (zoomed to the boss room) and the red zone under the scene.
+-- Shows or hides the lair map (zoomed to the boss room) under the scene.
 function Bench.SetFloor(shown)
     local floor, room = Bench._ui.floorView, Bench._config.room
     floor.clip:SetShown(shown)
     if shown then floor:Layout(room.zoom, room.x, room.y) end
 end
 
-function Bench.IsFloorShown()
-    return Bench._ui.floorView.clip:IsShown()
-end
-
 -- Freezes or releases both models.
-function Bench.SetPaused(paused)
+function Bench._SetPaused(paused)
     local ui = Bench._ui
     Bench._state.paused = paused
     ui.modelView:SetPaused(paused)
-    for _, actor in ipairs(ui.stage.actors) do
-        actor:SetPaused(paused)
-    end
-end
-
--- Starts or stops carrying the first actor around a circle; stopping puts it back at the origin.
-function Bench.SetMoving(moving)
-    Bench._state.moving = moving
-    local actor = Bench._ui.stage.actors[1]
-    if not moving and actor then
-        actor:SetPosition(0, 0, 0)
-        actor:SetYaw(0)
-    end
+    ui.actor:SetPaused(paused)
 end
 
 -- Writes the current view to the journal and to the store: the numbers the player will be set up with.
 function Bench.LogView()
-    local state, ui = Bench._state, Bench._ui
-    local view, stage = ui.modelView, ui.stage
+    local animation, stage = Bench._state.animation, Bench._ui.stage
     local scene, camera = stage.frame, stage.camera
     Log.Write("== Записан вид ==")
     Log.Write(
-        "  PlayerModel: поворот %.3f, наклон %.3f рад, сдвиг-зум %.2f; анимация %s",
-        view.facing,
-        view.pitch,
-        view.zoom,
-        state.animation
-    )
-    Log.Write(
-        "  ModelScene: рыскание %.3f, наклон %.3f рад, дистанция %.2f, угол обзора %.3f рад; камера в (%s, %s, %s)",
+        "  ModelScene: анимация %s, рыскание %.3f, наклон %.3f рад, дистанция %.2f, угол обзора %.3f рад; камера в (%s, %s, %s)",
+        animation,
         camera.yaw,
         camera.pitch,
         camera.dist,
@@ -183,27 +123,8 @@ function Bench.LogView()
         scene:GetEffectiveScale(),
         stage.size
     )
-    -- how many frame units one scene unit takes along each axis
-    local half = stage.size / 2
-    for _, point in ipairs({ { 0, 0, 0 }, { half, 0, 0 }, { 0, half, 0 }, { 0, 0, half } }) do
-        local offsetX, offsetY, depth = stage:Project(point[1], point[2], point[3])
-        Log.Write(
-            "  проекция (%.1f, %.1f, %.1f) -> %s, %s, глубина %s",
-            point[1],
-            point[2],
-            point[3],
-            offsetX or "нет",
-            offsetY or "нет",
-            depth or "-"
-        )
-    end
-    local store = Bench._store
-    store.views = store.views or {}
-    table.insert(store.views, {
-        pmFacing = view.facing,
-        pmPitch = view.pitch,
-        pmZoom = view.zoom,
-        anim = state.animation,
+    table.insert(Bench._store.views, {
+        anim = animation,
         yaw = camera.yaw,
         pitch = camera.pitch,
         dist = camera.dist,

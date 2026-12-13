@@ -3,9 +3,8 @@
 local Guide = Mock.ns.use("tactics-domain-guide")
 local Player = Mock.ns.use("tactics-feature-player")
 
-local function Scene(id, title)
+local function Scene(title)
     return {
-        id = id,
         title = title,
         steps = {
             {
@@ -29,7 +28,7 @@ local guide, refusal = Guide.Load({
     arena = { art = "OnyxiasLair", x = 0.5, y = 0.5, mapWidth = 483, radius = 85 },
     prep = {},
     tokens = { { id = "tank", role = "tank", label = "TANK" } },
-    scenes = { Scene("p1", "PHASE 1"), Scene("p2", "PHASE 2") },
+    scenes = { Scene("PHASE 1"), Scene("PHASE 2") },
 })
 Mock.Expect(guide ~= nil, "the fixture guide should load: " .. tostring(refusal))
 Player.Setup(guide)
@@ -51,6 +50,4 @@ Mock.Click("PHASE 2")
 Mock.Advance(1.5)
 Mock.Expect(Shown("PHASE 2 STEP"), "a phase tab should show that phase")
 
-for _, line in ipairs(DontWipeDB.log) do
-    Mock.Expect(not line:find("!", 1, true), "journal reports a failure: " .. line)
-end
+Mock.ExpectNoFailures()

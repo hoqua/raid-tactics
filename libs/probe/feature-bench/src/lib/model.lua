@@ -9,8 +9,8 @@ local function AnimationName(id)
     return Bench._animationNames[id] or "?"
 end
 
--- Plays an animation by ID on the PlayerModel and on every actor of the scene, whether or not the
--- model reported having it, and remembers it as the one on show.
+-- Plays an animation by ID on the PlayerModel and on the scene's actor, whether or not the model
+-- reported having it, and remembers it as the one on show.
 function Bench.PickAnimation(id)
     local state, ui = Bench._state, Bench._ui
     state.animation = id
@@ -19,9 +19,7 @@ function Bench.PickAnimation(id)
         if known == id then position = ("%d из %d"):format(index, #state.anims) end
     end
     ui.modelView:SetAnimation(id)
-    for _, actor in ipairs(ui.stage.actors) do
-        actor:SetAnimation(id, 0, 1, 0)
-    end
+    ui.actor:SetAnimation(id, 0, 1, 0)
     ui.animLabel:SetText(("анимация %d: %s  (%s)"):format(id, AnimationName(id), position))
 end
 
@@ -52,48 +50,30 @@ local function ListAnimations()
     if #row > 0 then Log.Write("  %s", table.concat(row, "  ")) end
     Log.Write("  всего анимаций: %s", #list)
     state.anims = list
-    Bench._store.anims = list
     if #list > 0 then Bench.PickAnimation(list[1]) end
 end
 
 function Bench._LoadModel()
-    local config = Bench._config
+    local displayID = Bench._config.displayID
     Log.Write("== PlayerModel ==")
-    Bench._ui.modelView:Load({ { "SetDisplayInfo", config.displayID }, { "SetCreature", config.npcID } }, {
-        onAttempt = function(method, argument, ok, err)
-            Log.Write(
-                "  PlayerModel:%s(%s): вызов %s %s",
-                method,
-                argument,
-                ok and "прошёл" or "упал",
-                ok and "" or err
-            )
-        end,
-        onTimeout = function(method)
-            Log.Write("  %s: за 4 с модель не появилась", method)
-        end,
-        onDone = Log.Guard("загрузка PlayerModel", function(result)
+    Bench._ui.modelView:Load(
+        displayID,
+        Log.Guard("загрузка PlayerModel", function(result)
             if not result then
                 Log.Write(
-                    "  ИТОГ PlayerModel: модель НЕ загрузилась ни по номеру модели, ни по NPC"
+                    "  ИТОГ PlayerModel: SetDisplayInfo(%s): за 4 с модель не появилась",
+                    displayID
                 )
                 return
             end
             Log.Write(
-                "  ИТОГ PlayerModel: загружено через %s за %.2f с, файл модели %s, номер модели %s, событие загрузки %s",
-                result.method,
+                "  ИТОГ PlayerModel: загружено за %.2f с, файл модели %s, номер модели %s, событие загрузки %s",
                 result.waited,
                 result.fileID,
                 result.displayID,
                 result.loadedEvent
             )
-            if result.method == "SetCreature" and result.displayID ~= config.displayID then
-                Log.Write(
-                    "  ! номер модели не %s: возможно, клиент подставил чужую модель",
-                    config.displayID
-                )
-            end
             ListAnimations()
-        end),
-    })
+        end)
+    )
 end

@@ -10,7 +10,7 @@ Works:
 
 - **Onyxia's model.** Display ID 8570 loads in 0.25 s both in a `PlayerModel` (`SetDisplayInfo`) and as a `ModelScene` actor (`SetModelByCreatureDisplayID`). Model file 123465.
 - **Animations.** The model has 87. The ones the guide needs are all there: `0 Stand`, `4 Walk`, `16 AttackUnarmed`, `55 BattleRoar`, `99/100/101 Sleep` (before the pull), `180 DragonTail`, `181 DragonStomp`, `182 DragonSpit`, `458 ToFly`, `229 FlyStand`, `411 FlyDragonSpit`, `463 FlyToGround`, `1 Death`. The full list is in the journal of that run.
-- **ModelScene.** It exists on WoW Forever although no installed addon uses it. The background is transparent (the panel shows through), 2D marks on a frame above it are visible, and `Project3DPointTo2D` put the mark for the scene's origin at the model's feet in the centre of the frame. Whether a mark is drawn over the model's own pixels is still open.
+- **ModelScene.** It exists on WoW Forever although no installed addon uses it. The background is transparent (the panel shows through), 2D marks on a frame above it are visible, and `Project3DPointTo2D` put the mark for the scene's origin at the model's feet in the centre of the frame.
 - **Map art.** All 12 classic tiles of `Interface\WorldMap\OnyxiasLair\OnyxiasLair1_1..12` exist (file IDs 448070–448081) and draw as the lair's parchment map.
 - **Instance ID.** `GetInstanceInfo` returns the instance name and ID inside an instance (229 for Blackrock Spire).
 - **Frame rate.** 80 FPS with the window open and one model in each 3D panel.
@@ -44,10 +44,10 @@ After this run the bench was cut down to what a new boss needs (model, animation
 
 The player 0.1.0 (then still named RaidTactics), outdoors. Judged from four screenshots of steps 1 to 4 and nine of the bench's auto test; no journal was saved, and the bench's "checks 2" page was not run.
 
-- **The radial wedge works.** A disc cut with `SetRadialProgressBarPercent` and `...StartOffset` drew a clean 120° sector pointing north and another pointing south, tinted and half transparent, under the model. Other angles and facings are still unseen.
-- **North is up with camera yaw 0**, and an actor yaw of 0 points the head north, pi south: the map and the model agree. East and west (the sign of other yaws) are still unseen.
-- **1.8 yd per scene unit looks right**: the model takes about a quarter of the 170 yd view, as a 53 yd body should. Not measured against marks.
-- **The actor template is accepted** and its `OnModelLoaded` runs ("скрипты шаблона актёра клиент выполняет" in the bench journal). Whether `OnAnimFinished` fires is still open.
+- **The radial wedge works.** A disc cut with `SetRadialProgressBarPercent` and `...StartOffset` drew a clean 120° sector pointing north and another pointing south, tinted and half transparent, under the model.
+- **North is up with camera yaw 0**, and an actor yaw of 0 points the head north, pi south: the map and the model agree.
+- **1.8 yd per scene unit looks right**: the model takes about a quarter of the 170 yd view, as a 53 yd body should.
+- **The actor template is accepted** and its `OnModelLoaded` runs ("скрипты шаблона актёра клиент выполняет" in the bench journal).
 - **Layers** hold in the player: map, zones, model, tokens.
 - **Seen and to fix in the guide, not the code:** the tank token sits on the model's head; the breath cone is drawn through the north wall and is cut by the arena's edge.
 - **Frame rate** in the bench journal fell from 80 to 18 over the auto test's nine steps. Screenshots were being taken at each step, so the cause is not known.
@@ -66,8 +66,14 @@ Bench 0.4.0, outdoors: the journal after `/reload` and seven screenshots. This r
 - **Map API.** `C_Map.GetMapInfo(248)` answers nothing and `GetMapWorldSize` 0 x 0: the map's size stays our own constant.
 - **Frame rate.** 57 to 80 FPS through these checks. The 14 to 18 at the end of the auto test just before came with the PlayerModel panel tilted and screenshots in progress; not chased.
 
+## The bench after these runs
+
+With its questions answered, the bench was cut down on 2026-12-13 to what the next boss will need: loading a model, listing and stepping through its animations, its bounding box, the map tiles, the pitch views and the auto test over them. The run-2 page (wedges, axes, scale, animation end, atlases, fonts, spells, map API), the projection mark, the circling model and the layer props are gone from the code; what they showed is recorded above.
+
 ## Open
 
 - The lair itself (instance ID 249): `ENCOUNTER_START` and `BOSS_KILL` there, and any behaviour during combat.
 - Whether addon messages pass inside an instance.
-- Which animations to use for Cleave and Wing Buffet (candidates by name: `16 AttackUnarmed`, `118 SpecialUnarmed`, `181 DragonStomp`, `125 ChannelCastOmni`).
+- How the animations chosen by name look: `181 DragonStomp` for Wing Buffet and `16 AttackUnarmed` for Cleave (other candidates: `118 SpecialUnarmed`, `125 ChannelCastOmni`).
+- Everything the player shows after its first four screenshots: the window with the ability card and the preparation list, `C_Item.GetItemIconByID`, the `castTime` and `maxRange` fields of `C_Spell.GetSpellInfo`.
+- For the Onyxia guide, most important first: the tank spot and her distance from the wall; where Lair Guards spawn, how many and how often; whether the 120° cones match what players see; whether ranged stand on one side or both; lift-off and landing spots; phase thresholds.

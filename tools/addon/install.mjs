@@ -9,7 +9,6 @@ const DEFAULT_ADDONS_DIR =
   '/Applications/World of Warcraft/_forever_/Interface/AddOns';
 
 function addonsDir() {
-  if (process.env.WOW_ADDONS_DIR) return process.env.WOW_ADDONS_DIR;
   const envFile = path.join(ROOT, '.local.env');
   if (existsSync(envFile)) {
     const line = readFileSync(envFile, 'utf8').match(/^WOW_ADDONS_DIR=(.+)$/m);

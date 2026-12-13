@@ -1,5 +1,5 @@
 -- Onyxia, WoW Forever. Ability shapes are from the client's spell data; positions follow guides
--- written for Forever and are to be checked on a pull (docs/PLAYER-STEP-1.md).
+-- written for Forever and are to be checked on a pull (docs/ONYXIA.md).
 local _, ns = ...
 local Guide = ns.lib("tactics-domain-guide")
 
@@ -7,7 +7,7 @@ local Guide = ns.lib("tactics-domain-guide")
 -- centre and her nose is 18 yd ahead of her own centre (seen in game), so this leaves the tank 15 yd.
 local AT_WALL = { x = 0, y = 45 }
 
--- Tokens are kept a label's width apart: about 24 yd side by side, 18 yd one above the other.
+-- At the entrance tokens are kept a label's width apart: 24 yd side by side, 20 yd one above the other.
 local AT_ENTRANCE = {
     tank = { x = 4, y = -30 },
     ["healers-w"] = { x = -12, y = -50 },
@@ -20,7 +20,8 @@ local AT_ENTRANCE = {
 }
 -- The tank stands between her nose and the wall. Her wings reach 20 yd to each side, so the others
 -- stand just outside them, and no further forward or back than 0.58 of their distance to her side:
--- that keeps them out of both 120° cones. Both sides are safe, so every role is shown on both.
+-- that keeps them out of both 120° cones. Both sides are safe, so melee, ranged and healers are shown
+-- on both.
 local IN_PLACE = {
     tank = { x = 0, y = 70 },
     backup = { x = 24, y = 52 },
@@ -74,7 +75,7 @@ table.insert(Guide._shipped, {
         {
             title = "FEAR IN PHASE 3",
             lines = {
-                { spell = 6346, text = "Fear Ward on the main tank before she lands." },
+                { spell = 6346, text = "Fear Ward on the tank before she lands." },
                 { spell = 8143, text = "Tremor Totem in the tank's group, within 30 yd of the tank." },
                 { spell = 18499, text = "Berserker Rage: the warrior tank's own answer to the fear." },
             },
@@ -92,7 +93,6 @@ table.insert(Guide._shipped, {
     },
     scenes = {
         {
-            id = "p1",
             title = "PHASE 1",
             health = "100% to 65%",
             steps = {
@@ -108,7 +108,7 @@ table.insert(Guide._shipped, {
                 },
                 {
                     title = "TURN HER TO THE WALL",
-                    dos = { "Tank: stand between her and the north wall, a few steps away from the wall." },
+                    dos = { "Tank stands between her and the north wall, a few steps away from the wall." },
                     donts = { "Do not attack before she faces the wall." },
                     boss = { x = AT_WALL.x, y = AT_WALL.y, facing = 0 },
                     tokens = TANK_AT_WALL,

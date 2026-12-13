@@ -27,7 +27,7 @@ end
 function methods:Layout(zoom, cx, cy)
     local source = self.source
     local width, height = self.clip:GetSize()
-    if not source or not width or width <= 0 then
+    if not source or width <= 0 then
         for _, tile in ipairs(self.tiles) do
             tile:Hide()
         end
@@ -39,7 +39,7 @@ function methods:Layout(zoom, cx, cy)
     self.inner:ClearAllPoints()
     self.inner:SetPoint("TOPLEFT", self.clip, "TOPLEFT", width / 2 - cx * innerWidth, -(height / 2 - cy * innerHeight))
     local scaleX, scaleY = innerWidth / source.layerW, innerHeight / source.layerH
-    local columns = math.max(1, math.ceil(source.layerW / source.tileW))
+    local columns = math.ceil(source.layerW / source.tileW)
     for k = 1, #source.tex do
         local tile = self.tiles[k]
         if not tile then
@@ -58,7 +58,8 @@ function methods:Layout(zoom, cx, cy)
     end
 end
 
--- The caller places and sizes `view.clip`, then calls `view:Layout()`.
+-- The caller places and sizes `view.clip`, gives the map with `view:SetSource(source)` and draws it with
+-- `view:Layout(zoom, cx, cy)`.
 function MapView.Create(parent)
     local view = { tiles = {} }
     view.clip = CreateFrame("Frame", nil, parent)

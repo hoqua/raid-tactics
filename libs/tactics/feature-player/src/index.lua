@@ -2,6 +2,7 @@
 -- step glides from what is on screen to that step's picture. Within a step the boss's abilities are
 -- shown one at a time: the ability's zone is picked out on the floor, its card is filled from the
 -- client's spell data and the boss plays its animation once (the client reports the end once).
+-- A guide with a preparation list opens on it, in the scene's place.
 local _, ns = ...
 local Player = ns.lib("tactics-feature-player")
 
@@ -25,20 +26,24 @@ local doMark, dontMark
 local guide -- the loaded guide on show
 local ui -- the window's parts, once built
 local actor -- the boss in the scene
+local pixelsPerYard -- the arena's scale, set on opening
 -- sceneIndex, stepIndex: the step on show; abilityIndex: its ability on show, nil when it has none;
 -- pinned: the viewer picked the ability, so it stays; from, to: the pictures of the move; shown: the
 -- picture last drawn; elapsed, duration: seconds into the move and its length, elapsed nil at rest;
 -- rested: seconds since this ability was picked out; announce: the arrival is the first on this step;
 -- cardWait: seconds since the card last asked for a description, nil when it has one
-local state = { sceneIndex = 1, stepIndex = 1 }
+local state = {}
 
 local function Step()
     return guide.scenes[state.sceneIndex].steps[state.stepIndex]
 end
 
+local function Idle()
+    return Step().boss.idle or STAND
+end
+
 local function Draw(picture)
     state.shown = picture
-    local pixelsPerYard = Guide.Scale(guide.arena, ui.arena:GetSize())
     ui.board:Draw(picture, pixelsPerYard)
     local sceneX, sceneY, yaw =
         Guide.ToStage(picture.boss.x, picture.boss.y, picture.boss.facing, guide.boss.yardsPerUnit)
@@ -78,9 +83,8 @@ end
 local function Arrive()
     state.elapsed = nil
     Draw(state.to)
-    local step = Step()
-    local idle = step.boss.idle or STAND
-    local ability = step.abilities[state.abilityIndex]
+    local idle = Idle()
+    local ability = Step().abilities[state.abilityIndex]
     local animation = ability and ability.animation or idle
     -- she is in the idle animation already: the move put her in it
     if animation ~= idle then
@@ -108,7 +112,7 @@ local function Move(abilityIndex, seconds)
     state.from = state.shown or state.to
     state.elapsed, state.duration, state.rested = 0, math.max(seconds, left), 0
     ui.stage:OnAnimationEnd(actor, nil)
-    actor:SetAnimation(Step().boss.idle or STAND, 0, 1, 0)
+    actor:SetAnimation(Idle(), 0, 1, 0)
     for index, button in ipairs(ui.abilityButtons) do
         button.selected:SetShown(index == abilityIndex)
     end
@@ -196,10 +200,10 @@ local function Open()
     ui = Player._BuildWindow(guide, function()
         ShowPrep(true)
     end, function(sceneIndex)
-        -- back from the preparation list to the phase that was on show: the viewer keeps their place
-        local back = ui.prepView and ui.prepView:IsShown() and sceneIndex == state.sceneIndex
+        -- The tab of the phase on show can be clicked only from the preparation list: the viewer
+        -- comes back to where they were.
         if ui.prepView then ShowPrep(false) end
-        if not back then GoTo(sceneIndex, 1) end
+        if sceneIndex ~= state.sceneIndex then GoTo(sceneIndex, 1) end
     end, function(delta)
         GoTo(state.sceneIndex, state.stepIndex + delta)
     end, function(abilityIndex)
@@ -217,7 +221,8 @@ local function Open()
             found
         )
     end
-    local _, mapZoom = Guide.Scale(arena, ui.arena:GetSize())
+    local mapZoom
+    pixelsPerYard, mapZoom = Guide.Scale(arena, ui.arena:GetSize())
     ui.mapView:SetSource(source)
     ui.mapView:Layout(mapZoom, arena.x, arena.y)
 
@@ -245,10 +250,12 @@ local function Open()
         end
     end
 
-    local tick = Log.Guard("кадр плеера", Tick)
-    ui.sceneView:SetScript("OnUpdate", function(_, elapsed)
-        tick(elapsed)
-    end)
+    ui.sceneView:SetScript(
+        "OnUpdate",
+        Log.Guard("кадр плеера", function(_, elapsed)
+            Tick(elapsed)
+        end)
+    )
     Log.Write("плеер открыт: %s", guide.name)
     GoTo(1, 1)
     -- a guide that has a preparation list opens on it
@@ -260,7 +267,8 @@ function Player.Setup(loadedGuide)
     guide = loadedGuide
 end
 
--- Opens the window on the guide's first step, or shows and hides it once it exists.
+-- Opens the window (on the preparation list, or on the first step of a guide without one), or shows
+-- and hides it once it exists.
 function Player.Toggle()
     if not guide then
         Log.Write("! плееру нечего показать: гайд не загружен")

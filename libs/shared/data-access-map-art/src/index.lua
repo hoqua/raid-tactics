@@ -11,25 +11,23 @@ local LEGACY_TILES, LEGACY_WIDTH, LEGACY_HEIGHT, TILE = 12, 1002, 668, 256
 local scratch
 
 -- A source from the classic path Interface\WorldMap\<Folder>\<Folder>1_1..12, or nil unless all tiles exist.
--- Also returns how many tiles were found and their file IDs ("-" for a missing one).
+-- Also returns how many tiles were found.
 function MapArt.FromLegacyFolder(folder)
     if not scratch then
         scratch = CreateFrame("Frame"):CreateTexture()
         scratch:SetAlpha(0)
     end
-    local found, paths, fileIDs = 0, {}, {}
+    local found, paths = 0, {}
     for k = 1, LEGACY_TILES do
         local path = ("Interface\\WorldMap\\%s\\%s1_%d"):format(folder, folder, k)
         paths[k] = path
         -- a tile exists if the client takes the path and gives the texture a file ID
         local accepted = scratch:SetTexture(path)
         local fileID = scratch:GetTextureFileID()
-        local exists = accepted ~= false and type(fileID) == "number" and fileID > 0
-        if exists then found = found + 1 end
-        fileIDs[k] = exists and tostring(fileID) or "-"
+        if accepted ~= false and type(fileID) == "number" and fileID > 0 then found = found + 1 end
     end
     scratch:SetTexture(nil)
-    if found < LEGACY_TILES then return nil, found, fileIDs end
+    if found < LEGACY_TILES then return nil, found end
     return {
         tex = paths,
         layerW = LEGACY_WIDTH,
@@ -37,6 +35,5 @@ function MapArt.FromLegacyFolder(folder)
         tileW = TILE,
         tileH = TILE,
     },
-        found,
-        fileIDs
+        found
 end

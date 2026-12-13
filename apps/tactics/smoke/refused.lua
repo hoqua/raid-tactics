@@ -1,13 +1,5 @@
 -- Scenario for the mock client: a client that refuses the uncertain calls. The player must say so in
 -- the journal and keep working with what it has.
-local function Journal()
-    return table.concat(DontWipeDB.log or {}, "\n")
-end
-
-local function ExpectLine(text)
-    Mock.Expect(Journal():find(text, 1, true) ~= nil, "journal has no line with: " .. text .. "\n" .. Journal())
-end
-
 Mock.missingTiles = true
 -- a spell of the guide that this client does not have
 Mock.spells[18500] = false
@@ -18,14 +10,14 @@ end
 
 Mock.Slash("/tactics")
 Mock.Click("PHASE 1")
-ExpectLine("! карты OnyxiasLair в клиенте нет (тайлов 0), арена без пола")
+Mock.ExpectLine("! карты OnyxiasLair в клиенте нет (тайлов 0), арена без пола")
 Mock.Click(">")
 Mock.Click(">")
 Mock.Advance(3)
-ExpectLine("шаг 3 из сцены 1 показан")
+Mock.ExpectLine("шаг 3 из сцены 1 показан")
 
-ExpectLine("! клиент не знает заклинания 18500")
-ExpectLine("! иконки предмета 16309 клиент не дал: GetItemIconByID refused")
+Mock.ExpectLine("! клиент не знает заклинания 18500")
+Mock.ExpectLine("! иконки предмета 16309 клиент не дал: GetItemIconByID refused")
 local abilities = {}
 for _, button in ipairs(Mock.Widgets("Button")) do
     if button.selected and button.shown then abilities[#abilities + 1] = button end
@@ -37,7 +29,7 @@ Mock.Expect(
 -- its turn comes without a card and without an error
 Mock.Advance(2)
 Mock.Expect(abilities[2].selected.shown, "the unknown spell should take its turn")
-local told = select(2, Journal():gsub("клиент не знает заклинания 18500", ""))
+local told = select(2, Mock.Journal():gsub("клиент не знает заклинания 18500", ""))
 Mock.Expect(told == 1, "an unknown spell is journalled once, was " .. told .. " times")
 local card
 for _, frame in ipairs(Mock.Widgets("Frame")) do
@@ -54,6 +46,6 @@ Mock.Widgets("ModelSceneActor")[1].SetYaw = function()
 end
 Mock.Click("<")
 Mock.Advance(1)
-ExpectLine("! кадр плеера: ")
-local count = select(2, Journal():gsub("yaw refused", ""))
+Mock.ExpectLine("! кадр плеера: ")
+local count = select(2, Mock.Journal():gsub("yaw refused", ""))
 Mock.Expect(count == 1, "the same error should be written once, was written " .. count .. " times")

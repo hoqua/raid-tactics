@@ -1,6 +1,7 @@
 -- Scenario for the mock client: a guide of its own, for what the shipped guide does not exercise:
--- an ability on a step whose idle is not Stand, a step with a single ability, steps with two, one
--- and no DO lines, a scene without a health range.
+-- the layout of the preparation list, an item and a spell the client lacks, a description that
+-- arrives late, a second phase, an ability on a step whose idle is not Stand, a step with a single
+-- ability, steps with two, one and no DO lines, a scene without a health range.
 local Guide = Mock.ns.use("tactics-domain-guide")
 local Player = Mock.ns.use("tactics-feature-player")
 
@@ -39,14 +40,13 @@ local guide, refusal = Guide.Load({
     tokens = { { id = "tank", role = "tank", label = "TANK" } },
     scenes = {
         {
-            id = "p1",
             title = "PHASE 1",
             steps = {
                 Step({ "First.", "Second." }, { "Never." }, 100, { { spell = 1, animation = 182 }, { spell = 2 } }),
                 Step({}, { "No.", "Not this." }, nil, { { spell = 3, animation = 180 } }),
             },
         },
-        { id = "p2", title = "PHASE 2", steps = { Step({ "Later." }, {}, nil, { { spell = 5 }, { spell = 6 } }) } },
+        { title = "PHASE 2", steps = { Step({ "Later." }, {}, nil, { { spell = 5 }, { spell = 6 } }) } },
     },
 })
 Mock.Expect(guide ~= nil, "the fixture guide should load: " .. tostring(refusal))
@@ -68,13 +68,9 @@ local function Button(text)
     return {}
 end
 
-local function Journal()
-    return table.concat(DontWipeDB.log, "\n")
-end
-
 Mock.itemIcons[16309] = 133345
 Mock.spells[4] = false
-Mock.spells[5] = { name = "Spell 5", iconID = 1, castTime = 0, minRange = 0, maxRange = 0 }
+Mock.spells[5] = { name = "Spell 5", iconID = 1, castTime = 0, maxRange = 0 }
 Mock.Slash("/tactics")
 local actor = Mock.Widgets("ModelSceneActor")[1]
 
@@ -97,22 +93,23 @@ Mock.Expect(IconOf(aura).texture == 136243, "a spell's line shows the spell's ic
 Mock.Expect(IconOf(Label("Forty players.")).texture == nil, "a line without an item or spell has no icon")
 Mock.Expect(Label("BRING").point[4] == 406 and Label("BRING").point[5] == 0, "the second group is beside the first")
 Mock.Expect(third.point[4] == 0 and third.point[5] == -250, "the third group is below the first")
--- what the client lacks is said once in the journal and costs only the icon
+-- what the client lacks is said in the journal and costs only the icon
 Mock.Expect(
-    Journal():find(
-        "! иконки предмета 5 клиент не дал: такого предмета нет",
-        1,
-        true
-    ),
+    Mock.Journal()
+        :find(
+            "! иконки предмета 5 клиент не дал: такого предмета нет",
+            1,
+            true
+        ),
     "a missing item is journalled"
 )
 Mock.Expect(
-    Journal():find("! клиент не знает заклинания 4", 1, true),
+    Mock.Journal():find("! клиент не знает заклинания 4", 1, true),
     "a missing spell is journalled"
 )
 wipe(DontWipeDB.log)
 Mock.Advance(6)
-Mock.Expect(not Journal():find("показан", 1, true), "nothing should move behind the preparation list")
+Mock.Expect(not Mock.Journal():find("показан", 1, true), "nothing should move behind the preparation list")
 
 -- a phase tab puts the scene back and starts its first step; the client has lost the first spell's
 -- description and gets it back 0.7 s later
@@ -125,7 +122,7 @@ Mock.Expect(sceneView.shown and not prepView.shown, "a phase tab should show the
 Mock.Expect(Button("PREP").enabled == true and Button("PHASE 1").enabled == false, "PHASE 1 is the tab on show")
 Mock.Expect(actor.animation == 100, "she should be in the step's idle animation while things move")
 Mock.Advance(1.5)
-Mock.Expect(Journal():find("шаг 1 из сцены 1 показан", 1, true), "the first step should arrive")
+Mock.Expect(Mock.Journal():find("шаг 1 из сцены 1 показан", 1, true), "the first step should arrive")
 
 -- the description was not there when the card was filled; it is picked up once the client has it
 Label("Deals damage.")
@@ -181,7 +178,7 @@ wipe(DontWipeDB.log)
 Mock.Click("PHASE 2")
 Mock.Advance(1.5)
 Mock.Expect(
-    Journal():find("шаг 1 из сцены 2 показан", 1, true),
+    Mock.Journal():find("шаг 1 из сцены 2 показан", 1, true),
     "the second scene's step should arrive"
 )
 Mock.Expect(Button("PHASE 2").enabled == false and Button("PHASE 1").enabled == true, "PHASE 2 is the tab on show")
@@ -198,6 +195,4 @@ Mock.Expect(
     "PREP is the tab on show again"
 )
 
-for _, line in ipairs(DontWipeDB.log) do
-    Mock.Expect(not line:find("!", 1, true), "journal reports a failure: " .. line)
-end
+Mock.ExpectNoFailures()

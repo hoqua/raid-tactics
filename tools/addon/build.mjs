@@ -24,7 +24,6 @@ export const MARKER = '.built-from-monorepo';
 export function build(appName) {
   const projects = loadProjects();
   const app = getProject(projects, appName);
-  if (!app.isApp) throw new Error(`${appName} is a library; build an app`);
   const libs = loadOrder(projects, appName).map((name) =>
     getProject(projects, name),
   );
@@ -81,6 +80,6 @@ export function build(appName) {
 if (import.meta.main) {
   for (const app of appsFor(loadProjects(), process.argv[2])) {
     const { out, files } = build(app.name);
-    console.log(`${path.relative(ROOT, out)}: ${files.length} Lua files`);
+    console.log(`${path.relative(ROOT, out)}: ${files.length} files`);
   }
 }

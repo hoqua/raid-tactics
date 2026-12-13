@@ -47,15 +47,9 @@ function Log.Write(format, ...)
     Changed()
 end
 
--- The live table of lines: the same table before and after `Clear`.
+-- The live table of lines.
 function Log.Lines()
     return lines
-end
-
-function Log.Clear()
-    wipe(lines)
-    wipe(reported)
-    Changed()
 end
 
 -- Wraps an entry point (a click, a timer, an event or frame script). The client shows Lua errors only

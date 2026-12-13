@@ -16,7 +16,6 @@ wipe = function(t)
     return t
 end
 tinsert = table.insert
-date = os.date
 
 function print(...)
     local parts = {}
@@ -78,28 +77,16 @@ end
 function Methods:GetWidth()
     return self.width
 end
-function Methods:GetHeight()
-    return self.height
-end
 function Methods:SetAllPoints(other)
     if type(other) == "table" and other.width then
         self.width, self.height = other.width, other.height
     end
-end
-function Methods:GetLeft()
-    return 100
-end
-function Methods:GetBottom()
-    return 100
 end
 function Methods:GetEffectiveScale()
     return 0.64
 end
 function Methods:GetFrameLevel()
     return 1
-end
-function Methods:GetVerticalScrollRange()
-    return 0
 end
 function Methods:SetText(text)
     self.text = text
@@ -112,17 +99,12 @@ function Methods:CreateTexture()
     texture.parent = self
     return texture
 end
-function Methods:CreateFontString(_, _, inherits)
+function Methods:CreateFontString()
     local fontString = NewWidget("FontString")
     fontString.parent = self
-    fontString.inherits = inherits
     return fontString
 end
-function Methods:CreateLine()
-    return NewWidget("Line")
-end
 
--- Texture
 function Methods:SetTexture(file)
     self.texture = file
     return true
@@ -139,7 +121,6 @@ function Methods:SetAlpha(alpha)
     self.alpha = alpha
 end
 
--- PlayerModel
 function Methods:SetDisplayInfo(displayID)
     self.displayID = displayID
 end
@@ -165,9 +146,6 @@ end
 function Methods:SetAnimation(id)
     self.animation = id
 end
-function Methods:GetAnimation()
-    return self.animation
-end
 function Methods:SetYaw(yaw)
     self.yaw = yaw
 end
@@ -175,24 +153,11 @@ function Methods:SetCameraOrientationByYawPitchRoll(yaw, pitch)
     self.cameraYaw, self.cameraPitch = yaw, pitch
 end
 
--- Texture state that scenarios check
 function Methods:SetAtlas(atlas)
     self.atlas = atlas
 end
 function Methods:SetRadialProgressBarPercent(percent)
     self.radialPercent = percent
-end
-function Methods:GetRadialProgressBarPercent()
-    return self.radialPercent
-end
-function Methods:SetRadialProgressBarEndOffset(offset)
-    self.radialEnd = offset
-end
-function Methods:GetRadialProgressBarEndOffset()
-    return self.radialEnd
-end
-function Methods:SetRotation(radians)
-    self.rotation = radians
 end
 function Methods:SetTextColor(red, green, blue)
     self.textColour = { red, green, blue }
@@ -207,13 +172,8 @@ end
 function Methods:SetRadialProgressBarStartOffset(offset)
     self.radialStart = offset
 end
-function Methods:GetRadialProgressBarStartOffset()
-    return self.radialStart
-end
 function Methods:SetModelByCreatureDisplayID(displayID)
     self.displayID = displayID
-    -- what the OnModelLoaded script of the addon's actor template does in the client
-    if self.template then self.templateScripts = true end
     return true
 end
 function Methods:IsLoaded()
@@ -233,12 +193,6 @@ end
 function Methods:SetCameraPosition(x, y, z)
     self.cameraPosition = { x, y, z }
 end
-function Methods:GetCameraPosition()
-    return 0, 0, 0
-end
-function Methods:Project3DPointTo2D(x, y)
-    return 99 + x, 99 + y, 1
-end
 
 local function NoOp() end
 local widgetMetas = {}
@@ -255,13 +209,6 @@ NewWidget = function(kind)
     setmetatable(widget, widgetMetas[kind])
     Mock.frames[#Mock.frames + 1] = widget
     return widget
-end
-
--- Makes one method of a widget type raise, for scenarios about a client that refuses a call.
-function Mock.Refuse(kind, method)
-    widgetMetas[kind].__index[method] = function()
-        error(method .. " refused")
-    end
 end
 
 function CreateFrame(kind, name, parent, template)
@@ -306,12 +253,6 @@ end
 function GetScreenHeight()
     return 1200
 end
-function GetCursorPosition()
-    return 0, 0
-end
-function IsShiftKeyDown()
-    return false
-end
 function CreateAtlasMarkup(atlas, width, height)
     return ("|A:%s:%s:%s|a"):format(atlas, height, width)
 end
@@ -328,27 +269,10 @@ function Screenshot()
     end)
 end
 
-C_Map = {
-    -- nil inside instances on WoW Forever, a number outdoors
-    GetBestMapForUnit = function()
-        return 1423
-    end,
-    -- no dungeon maps on WoW Forever, as far as its data tables show
-    GetMapInfo = function() end,
-    GetMapWorldSize = function() end,
-}
-
 -- Item icons by item ID; an item the scenario did not name has none.
 C_Item = {
     GetItemIconByID = function(itemID)
         return Mock.itemIcons[itemID]
-    end,
-}
-
-C_Texture = {
-    GetAtlasInfo = function(atlas)
-        if Mock.missingAtlases[atlas] then return nil end
-        return { width = 64, height = 64 }
     end,
 }
 
@@ -357,7 +281,7 @@ C_Spell = {
     GetSpellInfo = function(spellID)
         local known = Mock.spells[spellID]
         if known ~= nil then return known or nil end
-        return { name = "Spell " .. spellID, iconID = 136243, castTime = 2000, minRange = 0, maxRange = 45 }
+        return { name = "Spell " .. spellID, iconID = 136243, castTime = 2000, maxRange = 45 }
     end,
     RequestLoadSpellData = function(spellID)
         C_Timer.After(1, function()
@@ -371,20 +295,6 @@ C_Spell = {
         return Mock.loadedSpells[spellID] and "Deals damage." or ""
     end,
 }
-
-function GetTime()
-    return Mock.now
-end
-
-GameTooltip = NewWidget("GameTooltip")
-GameTooltip.shown = false
--- comes from a Blizzard Lua mixin in the real client, not from the widget type
-function GameTooltip:SetSpellByID(spellID)
-    self.spellID = spellID
-end
-function GameTooltip:NumLines()
-    return self.spellID and 3 or 0
-end
 
 C_Timer = {}
 function C_Timer.After(seconds, callback)
@@ -407,8 +317,7 @@ end
 ------------------------------------------------------------
 -- What scenarios drive
 ------------------------------------------------------------
--- Atlases the client is to report as absent, by name, and spells whose data has arrived.
-Mock.missingAtlases = {}
+-- Spells whose description has arrived, by ID.
 Mock.loadedSpells = {}
 Mock.itemIcons = {}
 -- What the client answers about a spell, by ID: a table, or false for a spell it does not know.
@@ -533,6 +442,23 @@ function Mock.Widgets(kind)
         if frame.kind == kind then found[#found + 1] = frame end
     end
     return found
+end
+
+-- The addon's journal as one text: what every app reports through shared-utils-log.
+function Mock.Journal()
+    return table.concat(Mock.ns.use("shared-utils-log").Lines(), "\n")
+end
+
+function Mock.ExpectLine(text)
+    local journal = Mock.Journal()
+    Mock.Expect(journal:find(text, 1, true) ~= nil, "journal has no line with: " .. text .. "\n" .. journal)
+end
+
+-- A line with "!" is how the addons report a failure.
+function Mock.ExpectNoFailures()
+    for _, line in ipairs(Mock.ns.use("shared-utils-log").Lines()) do
+        Mock.Expect(not line:find("!", 1, true), "journal reports a failure: " .. line)
+    end
 end
 
 -- Text for `--verbose` runs, e.g. the addon's own journal.
