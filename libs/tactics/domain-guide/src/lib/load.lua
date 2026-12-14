@@ -8,7 +8,7 @@ local _, ns = ...
 local Guide = ns.lib("tactics-domain-guide")
 
 local ROLES = { tank = true, melee = true, ranged = true, healer = true }
-local SHAPES = { circle = true, cone = true }
+local SHAPES = { circle = true, cone = true, box = true }
 local TONES = { note = true, danger = true }
 
 -- 80 and 80.0 print alike in the game's Lua 5.1 and in the tests' 5.4
@@ -120,6 +120,11 @@ local function CheckGuide(raw)
     Record("guide", raw, {
         id = Id,
         name = Limited(Text, 40),
+        -- where and for whom, shown beside the name
+        place = Optional(Limited(Text, 40)),
+        -- art of the addon (a file of an art/ folder, without its extension) for the guide's tile:
+        -- shown six times as wide as it is tall, with the boss's name painted on it
+        banner = Optional(Id),
         boss = function(path, value)
             Record(path, value, {
                 displayID = Limited(Whole, 1, 10000000),
@@ -142,13 +147,17 @@ local function CheckGuide(raw)
 
     -- what to have before the pull, in groups; a line may show the icon of one item or one spell
     local ClientID = Optional(Limited(Whole, 1, 10000000))
+    -- the list stands in a column beside the arena: its lines are short and there are few of them
+    local prepLines = 0
     List("guide.prep", raw.prep, 0, 4, function(path, group)
         Record(path, group, { title = Limited(Text, 32), lines = Nothing })
         List(path .. ".lines", group.lines, 1, 6, function(linePath, line)
-            Record(linePath, line, { text = Limited(Text, 90), item = ClientID, spell = ClientID })
+            Record(linePath, line, { text = Limited(Text, 64), item = ClientID, spell = ClientID })
             if line.item and line.spell then Refuse(linePath, "may name an item or a spell, not both") end
         end)
+        prepLines = prepLines + #group.lines
     end)
+    if prepLines > 12 then Refuse("guide.prep", "must hold 12 lines at most in all", prepLines) end
 
     -- no place may lie further from the arena centre than its radius
     local reach = raw.arena.radius
@@ -208,15 +217,22 @@ local function CheckGuide(raw)
 
             local zoneIDs = {}
             List(stepPath .. ".zones", step.zones, 0, 12, function(path, zone)
-                local cone = type(zone) == "table" and zone.shape == "cone"
+                -- a circle and a cone have a radius, a cone also where it points and how wide it opens;
+                -- a box, placed by its middle, has its width from west to east and its depth from
+                -- south to north
+                local shape = type(zone) == "table" and zone.shape
+                local cone, box = shape == "cone", shape == "box"
+                local Side = Limited(Number, 0.1, 1000)
                 Place(path, zone, {
                     id = Id,
                     shape = function(fieldPath, field)
-                        if not SHAPES[field] then Refuse(fieldPath, "must be circle or cone", field) end
+                        if not SHAPES[field] then Refuse(fieldPath, "must be circle, cone or box", field) end
                     end,
-                    radius = Limited(Number, 0.1, 1000),
+                    radius = not box and Limited(Number, 0.1, 1000) or nil,
                     facing = cone and Facing or nil,
                     arc = cone and Limited(Number, 1, 359) or nil,
+                    width = box and Side or nil,
+                    depth = box and Side or nil,
                 })
                 Unique(path .. ".id", zoneIDs, zone.id)
             end)

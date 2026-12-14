@@ -1,7 +1,8 @@
 -- A picture is everything the board shows at one moment:
 --   { boss = { x, y, facing },
 --     tokens = { { id, role, label, order, x, y, alpha }, ... },   in drawing order
---     zones = { { id, shape, x, y, radius, facing, arc, alpha }, ... },   facing and arc: cones only
+--     zones = { { id, shape, x, y, radius, facing, arc, width, depth, alpha }, ... },   radius: circles
+--       and cones; facing and arc: cones; width and depth: boxes
 --     labels = { { id, text, tone, x, y, alpha }, ... } }
 -- A step of a guide is one picture, or one per ability when it is shown with an ability picked out;
 -- the player shows the blend of two while it moves from one to another.
@@ -51,6 +52,8 @@ function Guide.Picture(guide, sceneIndex, stepIndex, abilityIndex)
                 radius = zone.radius,
                 facing = zone.facing,
                 arc = zone.arc,
+                width = zone.width,
+                depth = zone.depth,
                 alpha = 1,
             })
         end
@@ -65,6 +68,13 @@ function Guide.Picture(guide, sceneIndex, stepIndex, abilityIndex)
             alpha = 1,
         })
     end
+    return picture
+end
+
+-- The room before the fight: the first step's picture with the floor clear.
+function Guide.Room(guide)
+    local picture = Guide.Picture(guide, 1, 1)
+    picture.zones = {}
     return picture
 end
 
@@ -98,6 +108,11 @@ end
 
 local function MoveZone(old, new, share)
     local zone = MoveMark(old, new, share)
+    if new.shape == "box" then
+        zone.width = Mix(old.width, new.width, share)
+        zone.depth = Mix(old.depth, new.depth, share)
+        return zone
+    end
     zone.radius = Mix(old.radius, new.radius, share)
     if new.shape == "cone" then
         zone.facing = MixFacing(old.facing, new.facing, share)
@@ -110,7 +125,7 @@ local function MarkKey(mark)
     return mark.id
 end
 
--- A cone and a circle are different things even under one id: one fades out as the other fades in.
+-- Two shapes are different things even under one id: one fades out as the other fades in.
 local function ZoneKey(zone)
     return zone.shape .. ":" .. zone.id
 end

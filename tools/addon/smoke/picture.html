@@ -1,0 +1,345 @@
+<!doctype html>
+<html>
+  <!--
+    A picture of a layout the mock client recorded (Mock.Snapshot): anchors and sizes are resolved as
+    the client resolves them and text is measured by the browser. It shows where things are, their
+    colours and words. What the client draws itself is only marked: its textures and icons are grey
+    tiles, the map is a tan fill, the 3D model is an outline, and the font is a stand-in. Whether a
+    window looks right is settled by a screenshot from the game.
+  -->
+  <body style="margin: 0; background: #20242b">
+    <div id="stage" style="position: relative; margin: 12px"></div>
+    <script>
+      const SNAPSHOT = /*SNAPSHOT*/ null;
+      const ART = /*ART*/ {};
+
+      const FRACTIONS = {
+        TOPLEFT: [0, 0],
+        TOP: [0.5, 0],
+        TOPRIGHT: [1, 0],
+        LEFT: [0, 0.5],
+        CENTER: [0.5, 0.5],
+        RIGHT: [1, 0.5],
+        BOTTOMLEFT: [0, 1],
+        BOTTOM: [0.5, 1],
+        BOTTOMRIGHT: [1, 1],
+      };
+      const LAYERS = [
+        'BACKGROUND',
+        'BORDER',
+        'ARTWORK',
+        'OVERLAY',
+        'HIGHLIGHT',
+      ];
+      const ROLE_COLOURS = {
+        'UI-LFG-RoleIcon-Tank': '#4f7fd6',
+        'UI-LFG-RoleIcon-Healer': '#4fbf6a',
+        'UI-LFG-RoleIcon-DPS': '#c9483f',
+        'UI-LFG-RoleIcon-RangedDPS': '#d08a2e',
+      };
+      // sizes the client's templates give a frame the addon did not size
+      const TEMPLATE_SIZES = { UIPanelCloseButton: [24, 24] };
+      const FONT =
+        '"Friz Quadrata TT", "Palatino Linotype", Palatino, Georgia, serif';
+
+      const widgets = new Map(
+        SNAPSHOT.widgets.map((widget) => [widget.id, widget]),
+      );
+      const list = (value) => (Array.isArray(value) ? value : []);
+      const rgba = (colour, alpha) =>
+        `rgba(${colour
+          .slice(0, 3)
+          .map((part) => Math.round(part * 255))
+          .join(',')},${alpha ?? colour[3] ?? 1})`;
+
+      // The words of a label, with the client's inline atlas marks turned into plain signs.
+      function wordsOf(widget) {
+        const owner = SNAPSHOT.widgets.find(
+          (other) => other.caption === widget.id,
+        );
+        const text = (owner ? owner.text : widget.text) ?? '';
+        return String(text)
+          .replace(/\|A:common-icon-checkmark[^|]*\|a/g, '✔')
+          .replace(/\|A:common-icon-redx[^|]*\|a/g, '✘')
+          .replace(/\|A:[^|]*\|a/g, '■');
+      }
+
+      function fontOf(widget) {
+        const size = widget.fontSize ?? 12;
+        return { size, line: size * 1.2 + (widget.spacing ?? 0) };
+      }
+
+      const measurer = document.createElement('div');
+      measurer.style.cssText =
+        'position:absolute;visibility:hidden;left:-9999px;top:0';
+      document.body.appendChild(measurer);
+      function measure(widget, width) {
+        const font = fontOf(widget);
+        measurer.style.font = `${font.size}px ${FONT}`;
+        measurer.style.lineHeight = `${font.line}px`;
+        measurer.style.width = width ? `${width}px` : 'auto';
+        measurer.style.whiteSpace =
+          width && widget.wraps !== false ? 'pre-wrap' : 'pre';
+        measurer.textContent = wordsOf(widget);
+        let height = measurer.offsetHeight;
+        if (widget.maxLines)
+          height = Math.min(height, widget.maxLines * font.line);
+        if (widget.wraps === false) height = Math.min(height, font.line);
+        // a little over what was measured, or the browser wraps the last word of an unsized label
+        return [
+          width || Math.ceil(measurer.getBoundingClientRect().width) + 1,
+          height,
+        ];
+      }
+
+      // Where a widget lies, in the root's units from its top left corner; null when the client
+      // would not draw it (no anchors).
+      const rects = new Map();
+      function rectOf(id) {
+        if (rects.has(id)) return rects.get(id);
+        rects.set(id, null); // a cycle resolves to nothing
+        const widget = widgets.get(id);
+        let rect = null;
+        if (id === SNAPSHOT.root) {
+          rect = { x: 0, y: 0, w: widget.sizeWidth, h: widget.sizeHeight };
+        } else if (widget.allPoints) {
+          const other = rectOf(widget.allPoints);
+          rect = other && { ...other };
+        } else {
+          rect = solve(widget);
+        }
+        rects.set(id, rect);
+        return rect;
+      }
+
+      function solve(widget) {
+        const template = TEMPLATE_SIZES[widget.template] ?? [];
+        let width = widget.sizeWidth ?? template[0];
+        let height = widget.sizeHeight ?? template[1];
+        let points = list(widget.points);
+        const owner = SNAPSHOT.widgets.find(
+          (other) => other.caption === widget.id,
+        );
+        // a button's caption that was left alone sits in the middle of the button
+        if (points.length === 0 && owner)
+          points = [['CENTER', owner.id, 'CENTER', 0, 0]];
+        if (points.length === 0) return null;
+        const xs = [];
+        const ys = [];
+        for (const [point, relative, relativePoint, dx, dy] of points) {
+          const other = rectOf(relative || widget.parent);
+          if (!other) return null;
+          const [fx, fy] = FRACTIONS[point];
+          const [ox, oy] = FRACTIONS[relativePoint];
+          xs.push([fx, other.x + ox * other.w + dx]);
+          ys.push([fy, other.y + oy * other.h - dy]);
+        }
+        const spread = (pairs) => {
+          const first = pairs[0];
+          const second = pairs.find((pair) => pair[0] !== first[0]);
+          return second
+            ? (second[1] - first[1]) / (second[0] - first[0])
+            : undefined;
+        };
+        width = spread(xs) ?? width;
+        height = spread(ys) ?? height;
+        if (widget.kind === 'FontString') {
+          const [textWidth, textHeight] = measure(widget, width);
+          width = width ?? textWidth;
+          height = height ?? textHeight;
+        }
+        width = width ?? 0;
+        height = height ?? 0;
+        return {
+          x: xs[0][1] - xs[0][0] * width,
+          y: ys[0][1] - ys[0][0] * height,
+          w: width,
+          h: height,
+        };
+      }
+
+      function paintTexture(element, widget, rect) {
+        const texture = widget.texture;
+        if (widget.fill) {
+          element.style.background = rgba(widget.fill);
+        } else if (widget.atlas) {
+          element.style.background = ROLE_COLOURS[widget.atlas] ?? '#777';
+          element.style.borderRadius = '50%';
+          element.style.boxShadow = '0 0 0 1px #000';
+          element.title = widget.atlas;
+        } else if (
+          typeof texture === 'string' &&
+          /TempPortraitAlphaMask/i.test(texture)
+        ) {
+          const colour = rgba(widget.colour ?? [1, 1, 1], 1);
+          element.style.borderRadius = '50%';
+          if (widget.radialPercent) {
+            // the client's radial bar starts at the bottom and runs clockwise
+            const from = 180 + (widget.radialStart ?? 0) * 360;
+            const sweep = widget.radialPercent * 360;
+            element.style.background = `conic-gradient(from ${from}deg, ${colour} 0 ${sweep}deg, transparent 0)`;
+          } else {
+            element.style.background = colour;
+          }
+        } else if (typeof texture === 'string' && /\\art\\/.test(texture)) {
+          const name = texture.split('\\').pop();
+          if (ART[name]) {
+            element.style.background = `url(${ART[name]}) center / 100% 100%`;
+          } else {
+            mark(element, `art: ${name} (missing)`, '#5a2a2a');
+          }
+        } else if (typeof texture === 'string' && /WorldMap/i.test(texture)) {
+          element.style.background = '#a08a58';
+          element.style.outline = '1px solid rgba(0,0,0,.12)';
+        } else if (texture !== undefined && texture !== null) {
+          mark(
+            element,
+            rect.w > 60 ? String(texture).split('\\').pop() : '',
+            '#4a4d55',
+          );
+          element.style.outline = '1px solid #8a8d95';
+        }
+      }
+
+      // A grey tile with a name, standing for something only the client can draw.
+      function mark(element, label, colour) {
+        element.style.background = colour;
+        element.style.color = '#cfd2d8';
+        element.style.font = '9px sans-serif';
+        element.style.overflow = 'hidden';
+        element.textContent = label;
+      }
+
+      function paintText(element, widget) {
+        const font = fontOf(widget);
+        const owner = SNAPSHOT.widgets.find(
+          (other) => other.caption === widget.id,
+        );
+        // the label font the addon's kit starts from is the client's white one
+        const colour = widget.textColour ?? (owner ? [1, 0.82, 0] : [1, 1, 1]);
+        element.style.font = `${font.size}px ${FONT}`;
+        element.style.lineHeight = `${font.line}px`;
+        element.style.color =
+          owner && owner.enabled === false ? '#fff' : rgba(colour, 1);
+        element.style.textAlign = (widget.justifyH ?? 'CENTER').toLowerCase();
+        element.style.whiteSpace =
+          widget.wraps === false || !widget.sizeWidth ? 'pre' : 'pre-wrap';
+        element.style.overflow = 'hidden';
+        if (widget.wraps === false) element.style.textOverflow = 'ellipsis';
+        if (/OUTLINE/.test(widget.fontFlags ?? '')) {
+          element.style.textShadow = '0 0 2px #000, 0 0 2px #000, 0 0 1px #000';
+        }
+        element.textContent = wordsOf(widget);
+      }
+
+      function paintFrame(element, widget, rect) {
+        if (widget.fill) element.style.background = rgba(widget.fill);
+        if (widget.border)
+          element.style.boxShadow = `inset 0 0 0 1px ${rgba(widget.border, 1)}`;
+        if (widget.clips) element.style.overflow = 'hidden';
+        if (
+          widget.template === 'UIPanelButtonTemplate' ||
+          widget.template === 'UIPanelCloseButton'
+        ) {
+          element.style.background =
+            widget.enabled === false ? '#3a3a3a' : '#7a1810';
+          element.style.boxShadow = 'inset 0 0 0 1px #b99a4a';
+          element.style.borderRadius = '3px';
+        }
+        if (widget.template === 'UIPanelCloseButton') {
+          element.style.color = '#ffd100';
+          element.style.font = '16px sans-serif';
+          element.style.textAlign = 'center';
+          element.style.lineHeight = `${rect.h}px`;
+          element.textContent = '×';
+        }
+        // a button with words and no caption widget shows them in its middle
+        if (
+          widget.kind === 'Button' &&
+          widget.text &&
+          widget.caption === undefined
+        ) {
+          const label = document.createElement('div');
+          label.style.cssText = `position:absolute;inset:0;text-align:center;line-height:${rect.h}px;font:12px ${FONT}`;
+          label.style.lineHeight = `${rect.h}px`;
+          label.style.color = widget.enabled === false ? '#888' : '#ffd100';
+          label.textContent = widget.text;
+          element.appendChild(label);
+        }
+        if (widget.kind === 'ModelScene') paintScene(element, widget, rect);
+      }
+
+      // The 3D scene looks straight down: each actor is outlined where the camera would show it.
+      function paintScene(element, widget, rect) {
+        const camera = widget.cameraPosition;
+        if (!camera) return;
+        const span =
+          camera[2] *
+          2 *
+          Math.tan(0.25) *
+          (rect.w / Math.hypot(rect.w, rect.h));
+        const perUnit = rect.w / span;
+        for (const actor of list(widget.actors)) {
+          const position = actor.position ?? [0, 0, 0];
+          // the box measured for the dragon in the game: 29.4 scene units nose to tail with her
+          // origin 10.1 behind the nose, 21.7 across the wings
+          const length = 29.4 * perUnit;
+          const across = 21.7 * perUnit;
+          const ahead = 10.1 * perUnit;
+          const shape = document.createElement('div');
+          shape.style.cssText = `position:absolute;width:${across}px;height:${length}px;
+            left:${rect.w / 2 - position[1] * perUnit - across / 2}px;
+            top:${rect.h / 2 - position[0] * perUnit - ahead}px;
+            transform-origin:50% ${ahead}px;
+            transform:rotate(${(-(actor.yaw ?? 0) * 180) / Math.PI}deg);
+            clip-path:polygon(50% 0,62% 28%,100% 22%,72% 55%,56% 62%,52% 100%,48% 100%,44% 62%,28% 55%,0 22%,38% 28%);
+            background:rgba(120,70,190,.75)`;
+          shape.title = `3D model, animation ${actor.animation}`;
+          element.appendChild(shape);
+        }
+      }
+
+      const children = new Map();
+      for (const widget of SNAPSHOT.widgets) {
+        if (widget.parent === false) continue;
+        if (!children.has(widget.parent)) children.set(widget.parent, []);
+        children.get(widget.parent).push(widget);
+      }
+      const isRegion = (widget) =>
+        widget.kind === 'Texture' || widget.kind === 'FontString';
+      const depth = (widget) =>
+        isRegion(widget)
+          ? LAYERS.indexOf(
+              widget.layer ??
+                (widget.kind === 'FontString' ? 'OVERLAY' : 'ARTWORK'),
+            )
+          : 10 + (widget.level ?? 0);
+
+      function build(widget, origin) {
+        const rect = rectOf(widget.id);
+        if (!rect || widget.shown === false) return null;
+        const element = document.createElement('div');
+        element.style.cssText = `position:absolute;box-sizing:border-box;left:${rect.x - origin.x}px;top:${rect.y - origin.y}px;width:${rect.w}px;height:${rect.h}px`;
+        if (widget.alpha !== undefined) element.style.opacity = widget.alpha;
+        if (widget.kind === 'Texture') paintTexture(element, widget, rect);
+        else if (widget.kind === 'FontString') paintText(element, widget);
+        else paintFrame(element, widget, rect);
+        const inside = [...(children.get(widget.id) ?? [])].sort(
+          (first, second) =>
+            depth(first) - depth(second) || first.id - second.id,
+        );
+        for (const child of inside) {
+          const built = build(child, rect);
+          if (built) element.appendChild(built);
+        }
+        return element;
+      }
+
+      const root = widgets.get(SNAPSHOT.root);
+      const stage = document.getElementById('stage');
+      stage.style.width = `${root.sizeWidth}px`;
+      stage.style.height = `${root.sizeHeight}px`;
+      stage.appendChild(build({ ...root, shown: true }, { x: 0, y: 0 }));
+    </script>
+  </body>
+</html>

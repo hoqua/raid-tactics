@@ -14,11 +14,12 @@ C_Spell.RequestLoadSpellData = function()
     error("request refused", 0)
 end
 Mock.Slash("/tactics")
-Mock.ExpectLine("! плеер: request refused")
+Mock.ClickHolding("Onyxia")
+Mock.ExpectLine("! плитка Onyxia: request refused")
 C_Spell.RequestLoadSpellData = request
 
-Mock.Slash("/tactics")
-Mock.Click("Phase 1")
+Mock.ClickHolding("Onyxia")
+Mock.ClickHolding("Phase 1")
 Mock.ExpectLine("! карты OnyxiasLair в клиенте нет (тайлов 0), арена без пола")
 Mock.Click(">")
 Mock.Click(">")
@@ -43,7 +44,7 @@ local told = select(2, Mock.Journal():gsub("клиент не знает зак�
 Mock.Expect(told == 1, "an unknown spell is journalled once, was " .. told .. " times")
 local card
 for _, frame in ipairs(Mock.Widgets("Frame")) do
-    if frame.width == 300 and frame.height == 160 then card = frame end
+    if frame.width == 280 and frame.height == 96 then card = frame end
 end
 Mock.Expect(card ~= nil and card.shown == false, "there is no card for a spell the client does not know")
 for _, line in ipairs(DontWipeDB.log) do

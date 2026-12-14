@@ -39,23 +39,30 @@ end
 local function DrawZones(board, zones, pixelsPerYard)
     local seen = {}
     for _, zone in ipairs(zones) do
-        -- a cone and a circle never share a texture: a radial bar once set stays on it
+        -- two shapes never share a texture: a radial bar once set stays on it, and a box is no disc
         local id = zone.shape .. ":" .. zone.id
-        local disc = board.zones[id]
-        if not disc then
-            disc = board.floor:CreateTexture(nil, "ARTWORK")
-            disc:SetTexture(Kit.CIRCLE)
-            disc:SetVertexColor(ZONE_COLOUR[1], ZONE_COLOUR[2], ZONE_COLOUR[3])
-            board.zones[id] = disc
+        local shape = board.zones[id]
+        if not shape then
+            shape = board.floor:CreateTexture(nil, "ARTWORK")
+            if zone.shape == "box" then
+                shape:SetColorTexture(ZONE_COLOUR[1], ZONE_COLOUR[2], ZONE_COLOUR[3], 1)
+            else
+                shape:SetTexture(Kit.CIRCLE)
+                shape:SetVertexColor(ZONE_COLOUR[1], ZONE_COLOUR[2], ZONE_COLOUR[3])
+            end
+            board.zones[id] = shape
         end
         seen[id] = true
-        local size = 2 * zone.radius * pixelsPerYard
-        disc:SetSize(size, size)
-        disc:ClearAllPoints()
-        disc:SetPoint("CENTER", board.floor, "CENTER", zone.x * pixelsPerYard, zone.y * pixelsPerYard)
-        disc:SetAlpha(ZONE_ALPHA * zone.alpha)
-        if zone.shape == "cone" then CutWedge(disc, zone.facing, zone.arc) end
-        disc:Show()
+        if zone.shape == "box" then
+            shape:SetSize(zone.width * pixelsPerYard, zone.depth * pixelsPerYard)
+        else
+            shape:SetSize(2 * zone.radius * pixelsPerYard, 2 * zone.radius * pixelsPerYard)
+        end
+        shape:ClearAllPoints()
+        shape:SetPoint("CENTER", board.floor, "CENTER", zone.x * pixelsPerYard, zone.y * pixelsPerYard)
+        shape:SetAlpha(ZONE_ALPHA * zone.alpha)
+        if zone.shape == "cone" then CutWedge(shape, zone.facing, zone.arc) end
+        shape:Show()
     end
     Sweep(board.zones, seen)
 end

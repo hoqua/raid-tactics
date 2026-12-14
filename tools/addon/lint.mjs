@@ -54,7 +54,12 @@ const STRING_METHODS = [
   ...['match', 'rep', 'reverse', 'sub', 'upper'],
 ];
 // Methods of objects that are not widgets (timers) and keys that frame templates add.
-const OTHER_MEMBERS = ['Cancel', 'TitleContainer', 'TitleText'];
+const OTHER_MEMBERS = [
+  ...['Cancel', 'TitleContainer', 'TitleText'],
+  ...['SetBackdrop', 'SetBackdropColor', 'SetBackdropBorderColor'],
+  // the tooltip's own method, missing from the dump and seen working in game (docs/FINDINGS.md)
+  'SetSpellByID',
+];
 
 const clientGlobals = new Set([
   ...api.globals,

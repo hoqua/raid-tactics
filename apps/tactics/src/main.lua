@@ -17,12 +17,16 @@ loader:SetScript(
         self:UnregisterEvent("ADDON_LOADED")
         -- the journal of the last session is what a run in the game is judged by
         DontWipeDB = { log = Log.Lines() }
-        local guide, refusal = Guide.Load(Guide.Shipped()[1])
-        if not guide then
-            Log.Write("! гайд не прошёл проверку формата: %s", refusal)
-            return
+        local guides = {}
+        for _, raw in ipairs(Guide.Shipped()) do
+            local guide, refusal = Guide.Load(raw)
+            if guide then
+                guides[#guides + 1] = guide
+            else
+                Log.Write("! гайд не прошёл проверку формата: %s", refusal)
+            end
         end
-        Player.Setup(guide)
+        Player.Setup(guides)
     end)
 )
 

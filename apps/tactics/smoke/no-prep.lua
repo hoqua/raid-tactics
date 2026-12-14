@@ -1,5 +1,5 @@
--- Scenario for the mock client: a guide without a preparation list. There is no Prep tab, the
--- player opens on the first step, and the phase tabs work.
+-- Scenario for the mock client: a guide without a preparation list. There is no Prep row, the
+-- player opens on the first step, and the phase rows work.
 local Guide = Mock.ns.use("tactics-domain-guide")
 local Player = Mock.ns.use("tactics-feature-player")
 
@@ -31,7 +31,7 @@ local guide, refusal = Guide.Load({
     scenes = { Scene("PHASE 1"), Scene("PHASE 2") },
 })
 Mock.Expect(guide ~= nil, "the fixture guide should load: " .. tostring(refusal))
-Player.Setup(guide)
+Player.Setup({ guide })
 
 local function Shown(text)
     for _, label in ipairs(Mock.Widgets("FontString")) do
@@ -41,13 +41,12 @@ local function Shown(text)
 end
 
 Mock.Slash("/tactics")
-for _, button in ipairs(Mock.Widgets("Button")) do
-    Mock.Expect(button.text ~= "Prep", "a guide without preparation has no Prep tab")
-end
+Mock.ClickHolding("Fixture")
+Mock.Expect(not Shown("Prep"), "a guide without preparation has no Prep row")
 Mock.Advance(1.5)
 Mock.Expect(Shown("PHASE 1 STEP"), "the player should open on the first step")
-Mock.Click("PHASE 2")
+Mock.ClickHolding("PHASE 2")
 Mock.Advance(1.5)
-Mock.Expect(Shown("PHASE 2 STEP"), "a phase tab should show that phase")
+Mock.Expect(Shown("PHASE 2 STEP"), "a phase row should show that phase")
 
 Mock.ExpectNoFailures()

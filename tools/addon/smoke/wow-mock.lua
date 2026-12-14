@@ -1,7 +1,17 @@
 -- A stand-in for the WoW client, enough to run an addon's code paths outside the game.
 -- Widgets expose the methods listed in the client dump and remember only what scenarios need.
 -- An API the mock does not know is nil, exactly as a misspelt one is in the client, so the call fails loudly.
-Mock = { frames = {}, timers = {}, now = 0, errors = {}, printed = {}, notes = {}, screenshots = 0, templates = {} }
+Mock = {
+    frames = {},
+    timers = {},
+    now = 0,
+    errors = {},
+    printed = {},
+    notes = {},
+    screenshots = 0,
+    templates = {},
+    snapshots = {},
+}
 -- templates the addon declares in its XML files
 for template in __templates:gmatch("[^\n]+") do
     Mock.templates[template] = true
@@ -68,11 +78,17 @@ end
 function Methods:IsShown()
     return self.shown
 end
+-- sizeWidth and sizeHeight are what the addon set; width and height also hold the default a
+-- widget starts with
 function Methods:SetSize(width, height)
     self.width, self.height = width, height
+    self.sizeWidth, self.sizeHeight = width, height
 end
 function Methods:SetWidth(width)
-    self.width = width
+    self.width, self.sizeWidth = width, width
+end
+function Methods:SetHeight(height)
+    self.height, self.sizeHeight = height, height
 end
 function Methods:GetSize()
     return self.width, self.height
@@ -81,6 +97,7 @@ function Methods:GetWidth()
     return self.width
 end
 function Methods:SetAllPoints(other)
+    self.allPoints = other or self.parent
     if type(other) == "table" and other.width then
         self.width, self.height = other.width, other.height
     end
@@ -89,7 +106,34 @@ function Methods:GetEffectiveScale()
     return 0.64
 end
 function Methods:GetFrameLevel()
-    return 1
+    return self.level or 1
+end
+function Methods:SetFrameLevel(level)
+    self.level = level
+end
+function Methods:SetClipsChildren(clips)
+    self.clips = clips
+end
+function Methods:SetFont(_, size, flags)
+    self.fontSize, self.fontFlags = size, flags
+end
+function Methods:SetJustifyH(side)
+    self.justifyH = side
+end
+function Methods:SetJustifyV(side)
+    self.justifyV = side
+end
+function Methods:SetSpacing(spacing)
+    self.spacing = spacing
+end
+function Methods:SetWordWrap(wraps)
+    self.wraps = wraps
+end
+function Methods:SetMaxLines(lines)
+    self.maxLines = lines
+end
+function Methods:SetColorTexture(red, green, blue, alpha)
+    self.fill = { red, green, blue, alpha or 1 }
 end
 function Methods:SetText(text)
     self.text = text
@@ -97,14 +141,27 @@ end
 function Methods:GetNumber()
     return tonumber(self.text) or 0
 end
-function Methods:CreateTexture()
+function Methods:CreateTexture(_, layer)
     local texture = NewWidget("Texture")
-    texture.parent = self
+    texture.parent, texture.layer = self, layer
     return texture
 end
-function Methods:CreateFontString()
+-- A button's caption as a widget of its own; the words stay on the button, where scenarios look.
+function Methods:GetFontString()
+    -- as in the client, a button has no caption until it is given words
+    if self.text == nil then return nil end
+    self.caption = self.caption or self:CreateFontString()
+    return self.caption
+end
+-- sixteen units a line, none for an empty label: enough for layouts that follow the text
+function Methods:GetStringHeight()
+    if (self.text or "") == "" then return 0 end
+    return 16 * (1 + select(2, self.text:gsub("\n", "")))
+end
+
+function Methods:CreateFontString(_, layer)
     local fontString = NewWidget("FontString")
-    fontString.parent = self
+    fontString.parent, fontString.layer = self, layer
     return fontString
 end
 
@@ -143,6 +200,7 @@ end
 function Methods:CreateActor(_, template)
     if template and not Mock.templates[template] then error("CreateActor: unknown template " .. template) end
     local actor = NewWidget("ModelSceneActor")
+    actor.scene = self
     actor.template = template
     return actor
 end
@@ -168,9 +226,22 @@ end
 function Methods:SetVertexColor(red, green, blue, alpha)
     self.colour = { red, green, blue, alpha }
 end
--- the last anchor of a region: enough to check where a mark was put
+-- `point` is the last anchor of a region, enough to check where a mark was put; `points` is all of
+-- them since the last ClearAllPoints, for a picture of the layout
 function Methods:SetPoint(point, relativeTo, relativePoint, x, y)
     self.point = { point, relativeTo, relativePoint, x, y }
+    self.points = self.points or {}
+    -- as in the client, a point set again replaces the earlier one
+    for index, earlier in ipairs(self.points) do
+        if earlier[1] == point then
+            self.points[index] = self.point
+            return
+        end
+    end
+    self.points[#self.points + 1] = self.point
+end
+function Methods:ClearAllPoints()
+    self.point, self.points, self.allPoints = nil, nil, nil
 end
 function Methods:SetRadialProgressBarStartOffset(offset)
     self.radialStart = offset
@@ -217,8 +288,18 @@ end
 function CreateFrame(kind, name, parent, template)
     if not widgetMetas[kind] then error("CreateFrame: unknown widget type: " .. tostring(kind)) end
     local frame = NewWidget(kind)
-    frame.parent = parent
+    frame.parent, frame.template = parent, template
     if template and template:find("BasicFrameTemplate", 1, true) then frame.TitleText = NewWidget("FontString") end
+    -- the backdrop calls come with the template, not with the widget type
+    if template == "BackdropTemplate" then
+        function frame:SetBackdrop() end
+        function frame:SetBackdropColor(red, green, blue, alpha)
+            self.fill = { red, green, blue, alpha or 1 }
+        end
+        function frame:SetBackdropBorderColor(red, green, blue)
+            self.border = { red, green, blue }
+        end
+    end
     frame.name = name
     if name then _G[name] = frame end
     return frame
@@ -257,15 +338,17 @@ end
 function GetScreenHeight()
     return 1200
 end
--- The client's tabs: the one selected is disabled, as its template shows it; the rest click.
-function PanelTemplates_SetNumTabs(frame, count)
-    frame.numTabs = count
-end
-function PanelTemplates_SetTab(frame, id)
-    for index = 1, frame.numTabs do
-        _G[frame.name .. "Tab" .. index]:SetEnabled(index ~= id)
-    end
-end
+-- The game's tooltip: scenarios read which spell it shows from Mock.tooltip.
+GameTooltip = {
+    SetOwner = function() end,
+    SetSpellByID = function(_, spellID)
+        Mock.tooltip = spellID
+    end,
+    Show = function() end,
+    Hide = function()
+        Mock.tooltip = nil
+    end,
+}
 function CreateAtlasMarkup(atlas, width, height)
     return ("|A:%s:%s:%s|a"):format(atlas, height, width)
 end
@@ -420,6 +503,121 @@ function Mock.Click(text)
         end
     end
     Mock.errors[#Mock.errors + 1] = 'no button "' .. text .. '" on show'
+end
+
+-- A picture of the layout, for a person to look at: every widget under `root` as plain data, kept
+-- under `name`. The runner turns each into a page (tools/addon/smoke/picture.html); what the client
+-- draws itself (its textures, the map, the 3D model) is only marked there.
+local SNAPSHOT_FIELDS = {
+    "kind",
+    "shown",
+    "template",
+    "sizeWidth",
+    "sizeHeight",
+    "level",
+    "layer",
+    "clips",
+    "alpha",
+    "text",
+    "fontSize",
+    "fontFlags",
+    "justifyH",
+    "justifyV",
+    "spacing",
+    "wraps",
+    "maxLines",
+    "textColour",
+    "fill",
+    "border",
+    "texture",
+    "atlas",
+    "colour",
+    "radialPercent",
+    "radialStart",
+    "enabled",
+    "cameraPosition",
+}
+
+-- Plain data as JSON: a table with a first element is a list, any other table an object.
+local function Encode(value)
+    local kind = type(value)
+    if kind == "table" then
+        local parts = {}
+        if value[1] ~= nil then
+            for index, item in ipairs(value) do
+                parts[index] = Encode(item)
+            end
+            return "[" .. table.concat(parts, ",") .. "]"
+        end
+        for key, item in pairs(value) do
+            parts[#parts + 1] = Encode(tostring(key)) .. ":" .. Encode(item)
+        end
+        table.sort(parts)
+        return "{" .. table.concat(parts, ",") .. "}"
+    elseif kind == "string" then
+        local escaped = value:gsub('[%c"\\]', function(character)
+            return ("\\u%04x"):format(character:byte())
+        end)
+        return '"' .. escaped .. '"'
+    elseif kind == "number" or kind == "boolean" then
+        return tostring(value)
+    end
+    return "null"
+end
+function Mock.Snapshot(name, root)
+    local ids, widgets = {}, {}
+    for index, widget in ipairs(Mock.frames) do
+        ids[widget] = index
+    end
+    local function Anchor(point)
+        -- SetPoint(point), SetPoint(point, x, y) and the full form
+        local relativeTo, relativePoint, x, y = point[2], point[3], point[4], point[5]
+        if type(relativeTo) == "number" then
+            relativeTo, relativePoint, x, y = nil, nil, point[2], point[3]
+        end
+        return { point[1], relativeTo and ids[relativeTo] or false, relativePoint or point[1], x or 0, y or 0 }
+    end
+    for index, widget in ipairs(Mock.frames) do
+        local entry = { id = index, parent = widget.parent and ids[widget.parent] or false }
+        for _, field in ipairs(SNAPSHOT_FIELDS) do
+            entry[field] = widget[field]
+        end
+        entry.allPoints = widget.allPoints and ids[widget.allPoints] or nil
+        if widget.points then
+            entry.points = {}
+            for _, point in ipairs(widget.points) do
+                entry.points[#entry.points + 1] = Anchor(point)
+            end
+        end
+        if widget.caption then entry.caption = ids[widget.caption] end
+        if widget.kind == "ModelScene" then entry.actors = {} end
+        widgets[index] = entry
+    end
+    -- an actor is no child of its scene, so it is listed with it here
+    for _, widget in ipairs(Mock.frames) do
+        local scene = widget.kind == "ModelSceneActor" and ids[widget.scene] and widgets[ids[widget.scene]]
+        if scene then
+            scene.actors[#scene.actors + 1] =
+                { position = widget.position, yaw = widget.yaw, animation = widget.animation }
+        end
+    end
+    Mock.snapshots[#Mock.snapshots + 1] = Encode({ name = name, root = ids[root], widgets = widgets })
+end
+
+-- Clicks the button on show that holds a label with this text (a tile, a row); fails if there is none.
+function Mock.ClickHolding(text)
+    for _, label in ipairs(Mock.Widgets("FontString")) do
+        local button = label.parent
+        if label.text == text and button and button.kind == "Button" and Mock.Visible(button) then
+            if button.enabled == false then
+                Mock.errors[#Mock.errors + 1] = 'button holding "' .. text .. '" is disabled'
+                return
+            end
+            Protected("click " .. text, button.scripts.OnClick, button, "LeftButton")
+            return
+        end
+    end
+    Mock.errors[#Mock.errors + 1] = 'no button holding "' .. text .. '" on show'
 end
 
 -- Clicks every button, scrolls every frame that listens to the wheel, and types into every edit box.

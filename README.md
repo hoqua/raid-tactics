@@ -1,6 +1,6 @@
 # Raid Tactics
 
-A World of Warcraft addon for WoW Forever that explains raid boss tactics inside the game: a top-down arena, the boss as a 3D model, role tokens that move, danger zones, phase tabs and short DO / DON'T captions.
+A World of Warcraft addon for WoW Forever that explains raid boss tactics inside the game: a top-down arena, the boss as a 3D model, role tokens that move, danger zones, phase rows and short DO / DON'T captions.
 
 The repository holds the tactics player (`DontWipe`, a working name), the test bench (`TacticsProbe`) that checks in the game what the player is built on, and the libraries both share. See [what the bench found](docs/FINDINGS.md).
 
@@ -41,4 +41,4 @@ pnpm format               # StyLua for Lua, Prettier for the rest
 pnpm api:fetch            # refresh the client's API list after a game patch
 ```
 
-Lint checks syntax, module boundaries, members used across libraries, globals, widget methods, events and frame templates against the client's API list. The mock-client run loads the built addon into a Lua VM whose widgets have exactly the methods the real client gives each widget type, and plays the app's scenarios, including one where the client refuses calls. Neither shows how anything looks in the game; that is checked by a person, by running the addon and reading its journal and screenshots.
+Lint checks syntax, module boundaries, members used across libraries, globals, widget methods, events and frame templates against the client's API list. The mock-client run loads the built addon into a Lua VM whose widgets have exactly the methods the real client gives each widget type, and plays the app's scenarios, including one where the client refuses calls. A scenario may call `Mock.Snapshot(name, frame)`: the run then writes `dist/pictures/<addon>/<scenario>-<name>.html`, a page that draws the frames, texts and colours the mock recorded, laid out by their anchors. It shows layout and wording; the client's textures, map and models are placeholders, and the mock does not wrap text. How anything really looks in the game is checked by a person, by running the addon and reading its journal and screenshots.

@@ -2,6 +2,8 @@
 // dist/apps/<app>/<AddonName>/ with the registry first, libs in dependency order, the app last.
 import {
   cpSync,
+  existsSync,
+  globSync,
   mkdirSync,
   readFileSync,
   rmSync,
@@ -62,6 +64,19 @@ export function build(appName) {
   };
   for (const lib of libs) copy(lib, path.join('libs', lib.name));
   copy(app, 'app');
+  // Textures a project keeps in its art/ folder go into one art/ folder of the addon, which the
+  // client reads as Interface\\AddOns\\<addon>\\art\\<name>. They are not listed in the .toc.
+  for (const project of [...libs, app]) {
+    const art = path.join(ROOT, project.root, 'art');
+    for (const file of globSync('*.tga', { cwd: art })) {
+      const target = path.join(out, 'art', file);
+      if (existsSync(target)) {
+        throw new Error(`two projects of ${appName} have art/${file}`);
+      }
+      mkdirSync(path.join(out, 'art'), { recursive: true });
+      cpSync(path.join(art, file), target);
+    }
+  }
 
   const toc = [
     addon.header.trimEnd(),

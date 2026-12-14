@@ -50,7 +50,7 @@ local guide, refusal = Guide.Load({
     },
 })
 Mock.Expect(guide ~= nil, "the fixture guide should load: " .. tostring(refusal))
-Player.Setup(guide)
+Player.Setup({ guide })
 
 local function Label(text)
     for _, label in ipairs(Mock.Widgets("FontString")) do
@@ -60,11 +60,12 @@ local function Label(text)
     return {}
 end
 
-local function Button(text)
-    for _, button in ipairs(Mock.Widgets("Button")) do
-        if button.text == text then return button end
+-- a row of the strip: the button that holds a label with this text
+local function Row(text)
+    for _, label in ipairs(Mock.Widgets("FontString")) do
+        if label.text == text and label.parent.kind == "Button" then return label.parent end
     end
-    Mock.Expect(false, "no button " .. text)
+    Mock.Expect(false, "no row " .. text)
     return {}
 end
 
@@ -72,19 +73,27 @@ Mock.itemIcons[16309] = 133345
 Mock.spells[4] = false
 Mock.spells[5] = { name = "Spell 5", iconID = 1, castTime = 0, maxRange = 0 }
 Mock.Slash("/tactics")
+Mock.ClickHolding("Fixture")
 local actor = Mock.Widgets("ModelSceneActor")[1]
 
--- a guide with a preparation list opens on it: the scene is hidden and its clock stands still
-local sceneView, prepView
+-- a guide with a preparation list opens on it: the list stands beside the arena, in the place of
+-- the step's column, and the caption has no step buttons
+local prepView, stepView
 for _, frame in ipairs(Mock.Widgets("Frame")) do
-    if frame.scripts.OnUpdate then
-        sceneView = frame
-    elseif frame.width == 796 and frame.height == 532 then
-        prepView = frame
+    if frame.width == 300 and frame.height == 544 then
+        if frame == Label("TO ENTER").parent.parent then
+            prepView = frame
+        else
+            stepView = frame
+        end
     end
 end
-Mock.Expect(prepView and prepView.shown and not sceneView.shown, "the player should open on the preparation list")
-Mock.Expect(Button("Prep").enabled == false and Button("PHASE 1").enabled == true, "Prep is the tab on show")
+Mock.Expect(stepView and prepView.shown and not stepView.shown, "the player should open on the preparation list")
+Mock.Expect(Row("Prep").enabled == false and Row("PHASE 1").enabled == true, "Prep is the row on show")
+Mock.Expect(Mock.Visible(Label("Preparation")), "the caption names the list")
+for _, button in ipairs(Mock.Widgets("Button")) do
+    Mock.Expect(button.text ~= ">" or not Mock.Visible(button), "the list has no steps to walk")
+end
 local amulet, aura, third = Label("The amulet."), Label("The aura."), Label("THIRD")
 local function IconOf(label)
     return label.point and label.point[2] or {}
@@ -94,8 +103,16 @@ local second = IconOf(Label("An item the client lacks.")).point or {}
 Mock.Expect(second[5] == -8 - 34, "a group's second line is a line's height under its first")
 Mock.Expect(IconOf(aura).texture == 136243, "a spell's line shows the spell's icon")
 Mock.Expect(IconOf(Label("Forty players.")).texture == nil, "a line without an item or spell has no icon")
-Mock.Expect(Label("BRING").point[4] == 406 and Label("BRING").point[5] == 0, "the second group is beside the first")
-Mock.Expect(third.point[4] == 0 and third.point[5] == -250, "the third group is below the first")
+-- a group is a panel with its heading inside; each hangs under the one before
+local function PanelOf(heading)
+    return heading.point and heading.point[2] or {}
+end
+local first, second, last = PanelOf(Label("TO ENTER")), PanelOf(Label("BRING")), PanelOf(third)
+Mock.Expect(first.width == 300 and first.point[2] == prepView, "the first group is the column's width, at its top")
+Mock.Expect(
+    second.point[2] == first and second.point[3] == "BOTTOMLEFT" and last.point[2] == second,
+    "each group hangs under the one before"
+)
 -- what the client lacks is said in the journal and costs only the icon
 Mock.Expect(
     Mock.Journal()
@@ -110,19 +127,23 @@ Mock.Expect(
     Mock.Journal():find("! клиент не знает заклинания 4", 1, true),
     "a missing spell is journalled"
 )
-wipe(DontWipeDB.log)
-Mock.Advance(6)
-Mock.Expect(not Mock.Journal():find("показан", 1, true), "nothing should move behind the preparation list")
+-- the arena beside the list shows the room before the pull: the first step is not announced and
+-- none of its abilities plays
+Mock.ExpectLine("подготовка показана")
+Mock.Advance(1.5)
+Mock.Expect(not Mock.Journal():find("шаг", 1, true), "the list is no step of the fight")
+Mock.Expect(actor.animation == 100, "the boss idles beside the list")
 
--- a phase tab puts the scene back and starts its first step; the client has lost the first spell's
--- description and gets it back 0.7 s later
+-- a phase row puts the step's column back and starts the phase's first step; the client has lost
+-- the first spell's description and gets it back 0.7 s later
+wipe(DontWipeDB.log)
 Mock.loadedSpells[1] = nil
 C_Timer.After(0.7, function()
     Mock.loadedSpells[1] = true
 end)
-Mock.Click("PHASE 1")
-Mock.Expect(sceneView.shown and not prepView.shown, "a phase tab should show the scene")
-Mock.Expect(Button("Prep").enabled == true and Button("PHASE 1").enabled == false, "PHASE 1 is the tab on show")
+Mock.ClickHolding("PHASE 1")
+Mock.Expect(stepView.shown and not prepView.shown, "a phase row should show the step's column")
+Mock.Expect(Row("Prep").enabled == true and Row("PHASE 1").enabled == false, "PHASE 1 is the row on show")
 Mock.Expect(actor.animation == 100, "she should be in the step's idle animation while things move")
 Mock.Advance(1.5)
 Mock.Expect(Mock.Journal():find("шаг 1 из сцены 1 показан", 1, true), "the first step should arrive")
@@ -182,26 +203,30 @@ Mock.Slash("/tactics")
 actor:OnAnimFinished()
 Mock.Expect(actor.animation == 100, "the end reported after hiding and showing still counts")
 
--- another phase's tab shows that phase's first step and first ability
+-- another phase's row shows that phase's first step and first ability
 wipe(DontWipeDB.log)
-Mock.Click("PHASE 2")
+Mock.ClickHolding("PHASE 2")
 Mock.Advance(1.5)
 Mock.Expect(
     Mock.Journal():find("шаг 1 из сцены 2 показан", 1, true),
     "the second scene's step should arrive"
 )
-Mock.Expect(Button("PHASE 2").enabled == false and Button("PHASE 1").enabled == true, "PHASE 2 is the tab on show")
+Mock.Expect(Row("PHASE 2").enabled == false and Row("PHASE 1").enabled == true, "PHASE 2 is the row on show")
 Label(DO .. "Later.")
 Label("Spell 5")
 -- a melee spell has no range to speak of
 Label("Instant")
 
--- and back to the list: every phase tab can be clicked again
-Mock.Click("Prep")
-Mock.Expect(prepView.shown and not sceneView.shown, "Prep should show the list again")
+-- and back to the list, beside the first picture again: every phase row can be clicked again
+wipe(DontWipeDB.log)
+Mock.ClickHolding("Prep")
+Mock.Advance(1.5)
+Mock.Expect(prepView.shown and not stepView.shown, "Prep should show the list again")
+Mock.ExpectLine("подготовка показана")
+Mock.Expect(actor.animation == 100, "the list brings the room before the pull back")
 Mock.Expect(
-    Button("Prep").enabled == false and Button("PHASE 1").enabled == true and Button("PHASE 2").enabled == true,
-    "Prep is the tab on show again"
+    Row("Prep").enabled == false and Row("PHASE 1").enabled == true and Row("PHASE 2").enabled == true,
+    "Prep is the row on show again"
 )
 
 Mock.ExpectNoFailures()

@@ -139,7 +139,7 @@ Test.Case("ids, roles and shapes are refused when wrong", function()
     end, "guide.tokens[2].role must be tank, melee, ranged or healer, got dps")
     Refused(function(raw)
         raw.scenes[1].steps[2].zones[2].shape = "square"
-    end, "guide.scenes[1].steps[2].zones[2].shape must be circle or cone, got square")
+    end, "guide.scenes[1].steps[2].zones[2].shape must be circle, cone or box, got square")
     Refused(function(raw)
         raw.scenes[1].steps[2].tokens.tnak = { x = 0, y = 0 }
     end, "guide.scenes[1].steps[2].tokens.tnak names no token of guide.tokens")
@@ -624,8 +624,8 @@ Test.Case("the preparation list is checked: groups, lines, one icon a line", fun
         broken.prep[1].lines[2].spell = 0
     end, "guide.prep[1].lines[2].spell must be a whole number from 1 to 10000000, got 0")
     Refused(function(broken)
-        broken.prep[1].lines[3].text = ("t"):rep(91)
-    end, "guide.prep[1].lines[3].text must be text of 1 to 90 bytes, got 91 bytes")
+        broken.prep[1].lines[3].text = ("t"):rep(65)
+    end, "guide.prep[1].lines[3].text must be text of 1 to 64 bytes, got 65 bytes")
     Refused(function(broken)
         broken.prep[1].title = nil
     end, "guide.prep[1].title must be text of 1 to 32 bytes")
@@ -637,6 +637,17 @@ Test.Case("the preparation list is checked: groups, lines, one icon a line", fun
             broken.prep[index] = broken.prep[1]
         end
     end, "guide.prep must hold 0 to 4 entries, got 5")
+    -- twelve lines of the longest text are the most the list may hold
+    local lines = {}
+    for index = 1, 6 do
+        lines[index] = { text = ("t"):rep(64) }
+    end
+    raw.prep = { { title = "a", lines = lines }, { title = "b", lines = lines } }
+    Test.Equal(Guide.Load(raw), raw)
+    Refused(function(broken)
+        broken.prep =
+            { { title = "a", lines = lines }, { title = "b", lines = lines }, { title = "c", lines = { lines[1] } } }
+    end, "guide.prep must hold 12 lines at most in all, got 13")
 end)
 
 Test.Case("a label that changes its words keeps the old ones until it moves", function()
@@ -647,4 +658,29 @@ Test.Case("a label that changes its words keeps the old ones until it moves", fu
     Test.Equal({ start.labels[1].text, start.labels[1].tone }, { "WALL", "note" })
     local moving = Guide.Blend(first, second, 0.5)
     Test.Equal({ moving.labels[1].text, moving.labels[1].tone }, { "GATE", "danger" })
+end)
+
+Test.Case("a box has a width and a depth, no radius, and grows from one size to another", function()
+    local raw = Valid()
+    raw.scenes[1].steps[1].zones[1] = { id = "front", shape = "box", x = 0, y = 10, width = 20, depth = 100 }
+    raw.scenes[1].steps[2].zones[1] = { id = "front", shape = "box", x = 10, y = 10, width = 40, depth = 50 }
+    local guide = Guide.Load(raw)
+    local first, second = Guide.Picture(guide, 1, 1), Guide.Picture(guide, 1, 2)
+    Test.Equal(first.zones[1], { id = "front", shape = "box", x = 0, y = 10, width = 20, depth = 100, alpha = 1 })
+    local half = Guide.Blend(first, second, 0.5).zones[1]
+    Test.Equal({ half.x, half.width, half.depth, half.alpha }, { 5, 30, 75, 1 })
+    Refused(function(broken)
+        broken.scenes[1].steps[1].zones[1] = { id = "front", shape = "box", x = 0, y = 0, width = 20, radius = 5 }
+    end, "guide.scenes[1].steps[1].zones[1].radius is not a field of the format")
+    Refused(function(broken)
+        broken.scenes[1].steps[1].zones[1] = { id = "front", shape = "box", x = 0, y = 0, width = 20 }
+    end, "guide.scenes[1].steps[1].zones[1].depth must be a number from 0.1 to 1000")
+end)
+
+Test.Case("the room before the fight is the first picture with the floor clear", function()
+    local guide = Guide.Load(Valid())
+    local first, room = Guide.Picture(guide, 1, 1), Guide.Room(guide)
+    Test.Equal(#first.zones, 1)
+    Test.Equal(room.zones, {})
+    Test.Equal({ room.boss, room.tokens, room.labels }, { first.boss, first.tokens, first.labels })
 end)
