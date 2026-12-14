@@ -5,16 +5,22 @@ local Bench = ns.lib("probe-feature-bench")
 local Log = ns.use("shared-utils-log")
 
 -- Calls onDone(loaded, seconds) once: when the actor's model is ready, or after `timeout` seconds.
-local function WhenLoaded(actor, timeout, onDone)
+-- An error under it is written to the journal under `label`.
+local function WhenLoaded(actor, timeout, label, onDone)
     local waited, ticker = 0, nil
-    ticker = C_Timer.NewTicker(0.25, function()
-        waited = waited + 0.25
-        local loaded = actor:IsLoaded() == true
-        if loaded or waited >= timeout then
-            ticker:Cancel()
-            onDone(loaded, waited)
-        end
-    end)
+    ticker = C_Timer.NewTicker(
+        0.25,
+        Log.Guard(label, function()
+            waited = waited + 0.25
+            -- first, so that the ticker stops at its deadline whatever happens below
+            if waited >= timeout then ticker:Cancel() end
+            local loaded = actor:IsLoaded() == true
+            if loaded or waited >= timeout then
+                ticker:Cancel()
+                onDone(loaded, waited)
+            end
+        end)
+    )
 end
 
 -- Sets the bench's resting view, the whole model from the side, and returns the loaded actor's bounding
@@ -38,33 +44,29 @@ function Bench._LoadScene()
     ui.actor = actor
     Log.Write("  актёр создан, SetModelByCreatureDisplayID(%s) вернул %s", config.displayID, accepted)
     stage:ApplyCamera()
-    WhenLoaded(
-        actor,
-        6,
-        Log.Guard("загрузка ModelScene", function(loaded, waited)
-            if not loaded then
-                Log.Write("  ИТОГ ModelScene: за %s с модель не загрузилась", waited)
-                return
-            end
-            state.sceneReady = true
-            Log.Write(
-                "  ИТОГ ModelScene: модель загружена за %.2f с, файл %s",
-                waited,
-                actor:GetModelFileID()
-            )
-            Log.Write(
-                "  габариты модели: от (%s, %s, %s) до (%s, %s, %s)",
-                unpack(FrameModel(stage, actor), 1, 6)
-            )
-            actor:SetAnimation(state.animation, 0, 1, 0)
-            C_Timer.After(
-                3,
-                Log.Guard("замер FPS", function()
-                    Log.Write("  FPS с открытым окном: %.0f", GetFramerate())
-                end)
-            )
-        end)
-    )
+    WhenLoaded(actor, 6, "загрузка ModelScene", function(loaded, waited)
+        if not loaded then
+            Log.Write("  ИТОГ ModelScene: за %s с модель не загрузилась", waited)
+            return
+        end
+        state.sceneReady = true
+        Log.Write(
+            "  ИТОГ ModelScene: модель загружена за %.2f с, файл %s",
+            waited,
+            actor:GetModelFileID()
+        )
+        Log.Write(
+            "  габариты модели: от (%s, %s, %s) до (%s, %s, %s)",
+            unpack(FrameModel(stage, actor), 1, 6)
+        )
+        actor:SetAnimation(state.animation, 0, 1, 0)
+        C_Timer.After(
+            3,
+            Log.Guard("замер FPS", function()
+                Log.Write("  FPS с открытым окном: %.0f", GetFramerate())
+            end)
+        )
+    end)
 end
 
 -- True once both models have actually loaded.

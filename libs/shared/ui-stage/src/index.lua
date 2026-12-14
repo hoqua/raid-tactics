@@ -47,10 +47,28 @@ function methods:AddActor(displayID)
     return actor, accepted
 end
 
+-- Adds a model by the file ID of its .m2: what is no creature, such as an egg. Returns the actor
+-- and whether the client took the file (seen in game for the egg 200964).
+function methods:AddModel(fileID)
+    local actor = self.frame:CreateActor(nil, ACTOR_TEMPLATE)
+    actor.OnAnimFinished = Ignore
+    local accepted = actor:SetModelByFileID(fileID)
+    return actor, accepted ~= false
+end
+
 -- Sets what runs when an animation of the actor ends: handler(actor), or nil for nothing. The client
 -- reports the end of the first play only; the animation itself goes on repeating.
 function methods:OnAnimationEnd(actor, handler)
     actor.OnAnimFinished = handler or Ignore
+end
+
+-- Shows one of the client's spell visual kits on the actor, or with nil takes away the one it has.
+-- The call has not been seen in the game yet, so a refusal comes back as data: false and the
+-- client's error.
+function methods:SetEffect(actor, kitID)
+    local ok, refusal = pcall(actor.SetSpellVisualKit, actor, kitID)
+    if not ok then return false, tostring(refusal) end
+    return true
 end
 
 -- The caller places and sizes `stage.frame`. `stage.camera` holds yaw, pitch, dist, fov (radians,

@@ -46,7 +46,7 @@ const LUA_GLOBALS = [
 ];
 // Globals the client defines that the dumps do not list (constants and plain tables).
 const CLIENT_GLOBALS = [
-  ...['Enum', 'SlashCmdList', 'UISpecialFrames'],
+  ...['Enum', 'SlashCmdList', 'UISpecialFrames', 'SOUNDKIT'],
   ...['WOW_PROJECT_ID', 'WOW_PROJECT_CAMELOT', 'math.pi'],
 ];
 const STRING_METHODS = [
@@ -56,6 +56,11 @@ const STRING_METHODS = [
 // Methods of objects that are not widgets (timers) and keys that frame templates add.
 const OTHER_MEMBERS = [
   ...['Cancel', 'TitleContainer', 'TitleText'],
+  // PortraitFrameTemplate's corner portrait (SharedUIPanelTemplates.xml of the client's UI source)
+  ...['PortraitContainer', 'portrait'],
+  // sound kits of SOUNDKIT (SoundKitConstants.lua of the client's UI source)
+  ...['IG_SPELLBOOK_OPEN', 'IG_SPELLBOOK_CLOSE', 'IG_ABILITY_PAGE_TURN'],
+  ...['IG_CHARACTER_INFO_TAB', 'IG_QUEST_LIST_SELECT'],
   ...['SetBackdrop', 'SetBackdropColor', 'SetBackdropBorderColor'],
   // the tooltip's own method, missing from the dump and seen working in game (docs/FINDINGS.md)
   'SetSpellByID',

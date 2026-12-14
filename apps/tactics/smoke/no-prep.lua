@@ -31,7 +31,7 @@ local guide, refusal = Guide.Load({
     scenes = { Scene("PHASE 1"), Scene("PHASE 2") },
 })
 Mock.Expect(guide ~= nil, "the fixture guide should load: " .. tostring(refusal))
-Player.Setup({ guide })
+Player.Setup({ guide }, nil, function() end)
 
 local function Shown(text)
     for _, label in ipairs(Mock.Widgets("FontString")) do
@@ -45,7 +45,7 @@ Mock.ClickHolding("Fixture")
 Mock.Expect(not Shown("Prep"), "a guide without preparation has no Prep row")
 Mock.Advance(1.5)
 Mock.Expect(Shown("PHASE 1 STEP"), "the player should open on the first step")
-Mock.ClickHolding("PHASE 2")
+Mock.Click("PHASE 2")
 Mock.Advance(1.5)
 Mock.Expect(Shown("PHASE 2 STEP"), "a phase row should show that phase")
 

@@ -22,10 +22,11 @@ local function Valid()
             { id = "tank", role = "tank", label = "TANK" },
             { id = "melee", role = "melee", label = "MELEE" },
         },
+        creatures = { { id = "add", displayID = 2, scale = 1.5 }, { id = "pet", fileID = 3 } },
         scenes = {
             {
                 title = "PHASE 1",
-                health = "100% to 65%",
+                health = { from = 100, to = 65 },
                 steps = {
                     {
                         title = "FIRST",
@@ -33,6 +34,7 @@ local function Valid()
                         donts = {},
                         boss = { x = 0, y = 0, facing = 350, idle = 100 },
                         tokens = { tank = { x = 0, y = 10 } },
+                        creatures = { { id = "a", creature = "add", x = -10, y = 0, facing = 350 } },
                         zones = { { id = "front", shape = "cone", x = 0, y = 0, radius = 20, facing = 350, arc = 120 } },
                         labels = { { id = "wall", text = "WALL", tone = "note", x = 0, y = 40 } },
                         abilities = {},
@@ -43,6 +45,10 @@ local function Valid()
                         donts = { "Do not." },
                         boss = { x = 10, y = 20, facing = 10 },
                         tokens = { tank = { x = 10, y = 30 }, melee = { x = 20, y = 0 } },
+                        creatures = {
+                            { id = "a", creature = "add", x = 10, y = 0, facing = 10, animation = 5 },
+                            { id = "b", creature = "pet", x = 0, y = -20, facing = 180 },
+                        },
                         zones = {
                             { id = "front", shape = "cone", x = 10, y = 20, radius = 40, facing = 10, arc = 60 },
                             { id = "pool", shape = "circle", x = -30, y = 0, radius = 12 },
@@ -52,9 +58,17 @@ local function Valid()
                             { id = "fire", text = "FIRE", tone = "danger", x = -30, y = 0 },
                         },
                         abilities = {
-                            { spell = 101, zone = "front", animation = 182 },
-                            { spell = 102, zone = "pool" },
-                            { spell = 103 },
+                            {
+                                spell = 101,
+                                note = "Fire in front.",
+                                zone = "front",
+                                animation = 182,
+                                effect = 77,
+                                cast = 1.5,
+                                sweep = { x = 10, y = -60, seconds = 4 },
+                            },
+                            { spell = 102, note = "A pool.", zone = "pool" },
+                            { spell = 103, note = "A bite." },
                         },
                     },
                 },
@@ -136,7 +150,7 @@ Test.Case("ids, roles and shapes are refused when wrong", function()
     end, "guide.tokens[1].id must be an id of a-z, 0-9 and '-', at most 32 long, got Main Tank")
     Refused(function(raw)
         raw.tokens[2].role = "dps"
-    end, "guide.tokens[2].role must be tank, melee, ranged or healer, got dps")
+    end, "guide.tokens[2].role must be one of tank, healer, melee, ranged, got dps")
     Refused(function(raw)
         raw.scenes[1].steps[2].zones[2].shape = "square"
     end, "guide.scenes[1].steps[2].zones[2].shape must be circle, cone or box, got square")
@@ -164,6 +178,7 @@ Test.Case("a picture lists the step's tokens in the guide's order and its zones"
         tokens = { { id = "tank", role = "tank", label = "TANK", order = 1, x = 0, y = 10, alpha = 1 } },
         zones = { { id = "front", shape = "cone", x = 0, y = 0, radius = 20, facing = 350, arc = 120, alpha = 1 } },
         labels = { { id = "wall", text = "WALL", tone = "note", x = 0, y = 40, alpha = 1 } },
+        creatures = { { id = "a", creature = "add", x = -10, y = 0, facing = 350, alpha = 1 } },
     })
     local second = Guide.Picture(guide, 1, 2)
     Test.Equal({ second.tokens[1].id, second.tokens[2].id }, { "tank", "melee" })
@@ -441,8 +456,8 @@ Test.Case("texts and ids have maximum lengths, and ids are checked to their end"
         raw.scenes[1].steps[1].title = ("c"):rep(33)
     end, "guide.scenes[1].steps[1].title must be text of 1 to 32 bytes, got 33 bytes")
     Refused(function(raw)
-        raw.scenes[1].health = ("h"):rep(25)
-    end, "guide.scenes[1].health must be text of 1 to 24 bytes, got 25 bytes")
+        raw.scenes[1].health = { from = 40, to = 65 }
+    end, "guide.scenes[1].health must fall from the higher to the lower")
     Refused(function(raw)
         raw.scenes[1].steps[1].labels[1].text = ("l"):rep(25)
     end, "guide.scenes[1].steps[1].labels[1].text must be text of 1 to 24 bytes, got 25 bytes")
@@ -565,12 +580,18 @@ Test.Case("labels and abilities are checked like the rest", function()
         raw.scenes[1].steps[2].abilities[1].spell = 0
     end, "guide.scenes[1].steps[2].abilities[1].spell must be a whole number from 1 to 10000000, got 0")
     Refused(function(raw)
-        raw.scenes[1].steps[2].abilities[1].cast = 2
-    end, "guide.scenes[1].steps[2].abilities[1].cast is not a field of the format")
+        raw.scenes[1].steps[2].abilities[3].note = nil
+    end, "guide.scenes[1].steps[2].abilities[3].note must be text of 1 to 110 bytes")
+    Refused(function(raw)
+        raw.scenes[1].steps[2].abilities[1].casting = 2
+    end, "guide.scenes[1].steps[2].abilities[1].casting is not a field of the format")
+    Refused(function(raw)
+        raw.scenes[1].steps[2].abilities[1].cast = -1
+    end, "guide.scenes[1].steps[2].abilities[1].cast must be a number from 0 to 60, got -1")
     Refused(function(raw)
         local abilities = raw.scenes[1].steps[2].abilities
         for index = 4, 7 do
-            abilities[index] = { spell = 200 + index }
+            abilities[index] = { spell = 200 + index, note = "A bite." }
         end
     end, "guide.scenes[1].steps[2].abilities must hold 0 to 6 entries, got 7")
 end)
@@ -637,17 +658,21 @@ Test.Case("the preparation list is checked: groups, lines, one icon a line", fun
             broken.prep[index] = broken.prep[1]
         end
     end, "guide.prep must hold 0 to 4 entries, got 5")
-    -- twelve lines of the longest text are the most the list may hold
+    -- eleven lines of the longest text are the most the list may hold: in four groups they are
+    -- as tall as the column beside the arena has room for
     local lines = {}
-    for index = 1, 6 do
+    for index = 1, 5 do
         lines[index] = { text = ("t"):rep(64) }
     end
-    raw.prep = { { title = "a", lines = lines }, { title = "b", lines = lines } }
+    raw.prep = { { title = "a", lines = lines }, { title = "b", lines = lines }, { title = "c", lines = { lines[1] } } }
     Test.Equal(Guide.Load(raw), raw)
     Refused(function(broken)
-        broken.prep =
-            { { title = "a", lines = lines }, { title = "b", lines = lines }, { title = "c", lines = { lines[1] } } }
-    end, "guide.prep must hold 12 lines at most in all, got 13")
+        broken.prep = {
+            { title = "a", lines = lines },
+            { title = "b", lines = lines },
+            { title = "c", lines = { lines[1], lines[2] } },
+        }
+    end, "guide.prep must hold 11 lines at most in all, got 12")
 end)
 
 Test.Case("a label that changes its words keeps the old ones until it moves", function()
@@ -683,4 +708,144 @@ Test.Case("the room before the fight is the first picture with the floor clear",
     Test.Equal(#first.zones, 1)
     Test.Equal(room.zones, {})
     Test.Equal({ room.boss, room.tokens, room.labels }, { first.boss, first.tokens, first.labels })
+end)
+
+Test.Case("creatures are checked, may be left out, and move, turn and fade as the rest does", function()
+    local raw = Valid()
+    raw.creatures = nil
+    raw.scenes[1].steps[1].creatures, raw.scenes[1].steps[2].creatures = nil, nil
+    Test.Equal(Guide.Load(raw), raw)
+    Test.Equal(Guide.Picture(raw, 1, 1).creatures, {})
+
+    local function Refused(change, refusal)
+        local broken = Valid()
+        change(broken)
+        local guide, got = Guide.Load(broken)
+        Test.Equal(guide, nil)
+        Test.Equal(got, refusal)
+    end
+    Refused(function(broken)
+        broken.creatures[2].id = "add"
+    end, "guide.creatures[2].id 'add' is already used")
+    Refused(function(broken)
+        broken.creatures[1].fileID = 9
+    end, "guide.creatures[1] must have a displayID or a fileID, one of the two")
+    Refused(function(broken)
+        broken.creatures[2].fileID = nil
+    end, "guide.creatures[2] must have a displayID or a fileID, one of the two")
+    Refused(function(broken)
+        broken.creatures[1].scale = 0
+    end, "guide.creatures[1].scale must be a number from 0.05 to 20, got 0")
+    Refused(function(broken)
+        broken.scenes[1].steps[1].creatures[1].creature = "dog"
+    end, "guide.scenes[1].steps[1].creatures[1].creature names no creature of guide.creatures, got dog")
+    Refused(function(broken)
+        broken.scenes[1].steps[2].creatures[2].id = "a"
+    end, "guide.scenes[1].steps[2].creatures[2].id 'a' is already used")
+    Refused(function(broken)
+        broken.scenes[1].steps[1].creatures[1].x = 81
+    end, "guide.scenes[1].steps[1].creatures[1].x must be a number from -80 to 80, got 81")
+
+    local guide = Guide.Load(Valid())
+    local first, second = Guide.Picture(guide, 1, 1), Guide.Picture(guide, 1, 2)
+    Test.Equal(first.creatures, { { id = "a", creature = "add", x = -10, y = 0, facing = 350, alpha = 1 } })
+    -- the one in both moves and turns the short way, taking the new animation; the other fades in
+    Test.Equal(Guide.Blend(first, second, 0.5).creatures, {
+        { id = "a", creature = "add", x = 0, y = 0, facing = 0, animation = 5, alpha = 1 },
+        { id = "b", creature = "pet", x = 0, y = -20, facing = 180, alpha = 0.5 },
+    })
+    Test.Equal(Guide.Blend(second, first, 0.5).creatures, {
+        { id = "a", creature = "add", x = 0, y = 0, facing = 0, alpha = 1 },
+        { id = "b", creature = "pet", x = 0, y = -20, facing = 180, alpha = 0.5 },
+    })
+end)
+
+Test.Case("a sweep carries the boss from her place to its end and starts again", function()
+    local guide = Guide.Load(Valid())
+    local step = guide.scenes[1].steps[2]
+    local sweep = step.abilities[1].sweep
+    Test.Equal({ Guide.Sweep(step.boss, sweep, 0) }, { 10, 20 })
+    Test.Equal({ Guide.Sweep(step.boss, sweep, 1) }, { 10, 0 })
+    Test.Equal({ Guide.Sweep(step.boss, sweep, 5) }, { 10, 0 })
+    local broken = Valid()
+    broken.scenes[1].steps[2].abilities[1].sweep.seconds = 0
+    local loaded, refusal = Guide.Load(broken)
+    Test.Equal(loaded, nil)
+    Test.Equal(refusal, "guide.scenes[1].steps[2].abilities[1].sweep.seconds must be a number from 0.5 to 60, got 0")
+end)
+
+Test.Case("a DO or DON'T line may name the roles it is for, and only those see it as theirs", function()
+    local raw = Valid()
+    raw.scenes[1].steps[1].dos = { "All.", { text = "Tanks.", roles = { "tank" } } }
+    local guide = Guide.Load(raw)
+    local dos = guide.scenes[1].steps[1].dos
+    Test.Equal(Guide.Advice(dos, nil), { { text = "All.", mine = true }, { text = "Tanks.", mine = true } })
+    Test.Equal(Guide.Advice(dos, "tank"), { { text = "All.", mine = true }, { text = "Tanks.", mine = true } })
+    Test.Equal(Guide.Advice(dos, "healer"), { { text = "All.", mine = true }, { text = "Tanks.", mine = false } })
+
+    local function Refused(line, refusal)
+        local broken = Valid()
+        broken.scenes[1].steps[1].dos = { line }
+        local loaded, got = Guide.Load(broken)
+        Test.Equal(loaded, nil)
+        Test.Equal(got, refusal)
+    end
+    Refused(
+        { text = "X.", roles = { "mage" } },
+        "guide.scenes[1].steps[1].dos[1].roles[1] must be one of tank, healer, melee, ranged, got mage"
+    )
+    Refused(
+        { text = "X.", roles = { "tank", "tank" } },
+        "guide.scenes[1].steps[1].dos[1].roles[2] 'tank' is already used"
+    )
+    Refused(
+        { text = "X.", roles = { "tank", "melee", "ranged", "healer" } },
+        "guide.scenes[1].steps[1].dos[1].roles must hold 1 to 3 entries, got 4"
+    )
+    Refused({ text = "X.", roles = {} }, "guide.scenes[1].steps[1].dos[1].roles must hold 1 to 3 entries, got 0")
+    Refused(
+        { text = "X.", roles = { "tank" }, why = 1 },
+        "guide.scenes[1].steps[1].dos[1].why is not a field of the format"
+    )
+end)
+
+Test.Case("phases go by health all or none, each from where the one before ended", function()
+    local function Second(health)
+        local raw = Valid()
+        local scene = {}
+        for key, value in pairs(raw.scenes[1]) do
+            scene[key] = value
+        end
+        scene.title, scene.health = "PHASE 2", health
+        raw.scenes[2] = scene
+        return raw
+    end
+    local raw = Second({ from = 65, to = 0 })
+    Test.Equal(Guide.Load(raw), raw)
+    local loaded, refusal = Guide.Load(Second({ from = 60, to = 0 }))
+    Test.Equal(loaded, nil)
+    Test.Equal(refusal, "guide.scenes[2].health.from must be where the scene before ended, 65, got 60")
+    loaded, refusal = Guide.Load(Second(nil))
+    Test.Equal(loaded, nil)
+    Test.Equal(refusal, "guide.scenes[2].health must be given for every scene or for none")
+end)
+
+Test.Case("an ability's effect comes with an animation she does not idle in, which takes it away", function()
+    local broken = Valid()
+    broken.scenes[1].steps[2].abilities[1].animation = nil
+    local loaded, refusal = Guide.Load(broken)
+    Test.Equal(loaded, nil)
+    Test.Equal(
+        refusal,
+        "guide.scenes[1].steps[2].abilities[1].effect must come with an animation other than the one she idles in"
+    )
+    broken = Valid()
+    local step = broken.scenes[1].steps[2]
+    step.boss.idle = step.abilities[1].animation
+    loaded, refusal = Guide.Load(broken)
+    Test.Equal(loaded, nil)
+    Test.Equal(
+        refusal,
+        "guide.scenes[1].steps[2].abilities[1].effect must come with an animation other than the one she idles in"
+    )
 end)

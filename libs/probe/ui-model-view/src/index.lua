@@ -4,6 +4,8 @@
 local _, ns = ...
 local ModelView = ns.lib("probe-ui-model-view")
 
+local Log = ns.use("shared-utils-log")
+
 local methods = {}
 
 function methods:SetAnimation(id)
@@ -30,24 +32,28 @@ function methods:Load(displayID, onDone)
     model:SetDisplayInfo(displayID)
     local waited, ticker = 0, nil
     -- OnModelLoaded does not always fire, so the file ID is polled
-    ticker = C_Timer.NewTicker(0.25, function()
-        waited = waited + 0.25
-        local fileID = model:GetModelFileID()
-        if type(fileID) == "number" and fileID > 0 then
-            ticker:Cancel()
-            self.ready = true
-            model:SetPortraitZoom(0)
-            onDone({
-                waited = waited,
-                fileID = fileID,
-                displayID = model:GetDisplayInfo(),
-                loadedEvent = self.loadedEvent,
-            })
-        elseif waited >= 4 then
-            ticker:Cancel()
-            onDone(nil)
-        end
-    end)
+    ticker = C_Timer.NewTicker(
+        0.25,
+        Log.Guard("загрузка PlayerModel", function()
+            waited = waited + 0.25
+            -- first, so that the ticker stops at its deadline whatever happens below
+            if waited >= 4 then ticker:Cancel() end
+            local fileID = model:GetModelFileID()
+            if type(fileID) == "number" and fileID > 0 then
+                ticker:Cancel()
+                self.ready = true
+                model:SetPortraitZoom(0)
+                onDone({
+                    waited = waited,
+                    fileID = fileID,
+                    displayID = model:GetDisplayInfo(),
+                    loadedEvent = self.loadedEvent,
+                })
+            elseif waited >= 4 then
+                onDone(nil)
+            end
+        end)
+    )
 end
 
 -- The caller places `view.frame`. `view.ready` turns true when a model has loaded.
@@ -57,8 +63,11 @@ function ModelView.Create(parent)
     for name, method in pairs(methods) do
         view[name] = method
     end
-    view.frame:SetScript("OnModelLoaded", function()
-        view.loadedEvent = true
-    end)
+    view.frame:SetScript(
+        "OnModelLoaded",
+        Log.Guard("PlayerModel загружен", function()
+            view.loadedEvent = true
+        end)
+    )
     return view
 end

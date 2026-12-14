@@ -8,16 +8,24 @@ local Board = ns.lib("tactics-ui-board")
 local Kit = ns.use("shared-ui-kit")
 
 local TOKEN_SIZE = 24
--- the client's round role badges (seen in game)
-local ROLE_ATLASES = {
-    tank = "UI-LFG-RoleIcon-Tank",
-    melee = "UI-LFG-RoleIcon-DPS",
-    ranged = "UI-LFG-RoleIcon-RangedDPS",
-    healer = "UI-LFG-RoleIcon-Healer",
+-- once the viewer has a role, what is for another role is faded to this: tokens here, and so
+-- for the player's lines and role signs
+Board.OTHERS_ALPHA = 0.4
+-- The client's role signs, the group organizer's: one drawing of all four, ranged among them. The
+-- looking-for-group badges are not: Forever redrew tank, healer and melee in a smaller ring and left
+-- the ranged one as it was, larger and in another frame (seen in game).
+Board.ROLE_ATLASES = {
+    tank = "GO-icon-role-Header-Tank",
+    melee = "GO-icon-role-Header-DPS",
+    ranged = "GO-icon-role-Header-DPS-Ranged",
+    healer = "GO-icon-role-Header-Healer",
 }
 -- strong enough to be the one thing read on a map of the same hue
 local ZONE_COLOUR = { 1, 0.22, 0.25 }
 local ZONE_ALPHA = 0.78
+-- a box is a flat fill, heavier to the eye than the disc's texture and large: it is drawn lighter,
+-- so that what stands and flies in it is still seen
+local BOX_FILL = 0.55
 local LABEL_COLOURS = { note = { 0.9, 0.9, 0.85 }, danger = { 1, 0.35, 0.3 } }
 
 local methods = {}
@@ -45,7 +53,7 @@ local function DrawZones(board, zones, pixelsPerYard)
         if not shape then
             shape = board.floor:CreateTexture(nil, "ARTWORK")
             if zone.shape == "box" then
-                shape:SetColorTexture(ZONE_COLOUR[1], ZONE_COLOUR[2], ZONE_COLOUR[3], 1)
+                shape:SetColorTexture(ZONE_COLOUR[1], ZONE_COLOUR[2], ZONE_COLOUR[3], BOX_FILL)
             else
                 shape:SetTexture(Kit.CIRCLE)
                 shape:SetVertexColor(ZONE_COLOUR[1], ZONE_COLOUR[2], ZONE_COLOUR[3])
@@ -67,7 +75,7 @@ local function DrawZones(board, zones, pixelsPerYard)
     Sweep(board.zones, seen)
 end
 
-local function DrawTokens(board, tokens, pixelsPerYard)
+local function DrawTokens(board, tokens, pixelsPerYard, role)
     local seen = {}
     for _, token in ipairs(tokens) do
         local widget = board.tokens[token.id]
@@ -77,7 +85,7 @@ local function DrawTokens(board, tokens, pixelsPerYard)
             widget:SetSize(TOKEN_SIZE, TOKEN_SIZE)
             widget.badge = widget:CreateTexture(nil, "ARTWORK")
             widget.badge:SetAllPoints(widget)
-            widget.badge:SetAtlas(ROLE_ATLASES[token.role])
+            widget.badge:SetAtlas(Board.ROLE_ATLASES[token.role])
             widget.label = Kit.Label(widget, token.label, 11)
             -- a tank stands at the boss, so its name goes beside the badge, clear of her
             if token.role == "tank" then
@@ -90,7 +98,8 @@ local function DrawTokens(board, tokens, pixelsPerYard)
         seen[token.id] = true
         widget:ClearAllPoints()
         widget:SetPoint("CENTER", board.top, "CENTER", token.x * pixelsPerYard, token.y * pixelsPerYard)
-        widget:SetAlpha(token.alpha)
+        local others = role ~= nil and token.role ~= role
+        widget:SetAlpha(token.alpha * (others and Board.OTHERS_ALPHA or 1))
         widget:Show()
     end
     Sweep(board.tokens, seen)
@@ -118,10 +127,11 @@ local function DrawLabels(board, labels, pixelsPerYard)
 end
 
 -- Shows the picture's zones, tokens and labels at `pixelsPerYard`, with the arena centre at the centre of the
--- board's frames. Meant to be called every frame of a move: widgets are reused by id.
-function methods:Draw(picture, pixelsPerYard)
+-- board's frames. Meant to be called every frame of a move: widgets are reused by id. With a `role`
+-- (one of Board.ROLE_ATLASES' keys) the other roles' tokens are faded.
+function methods:Draw(picture, pixelsPerYard, role)
     DrawZones(self, picture.zones, pixelsPerYard)
-    DrawTokens(self, picture.tokens, pixelsPerYard)
+    DrawTokens(self, picture.tokens, pixelsPerYard, role)
     DrawLabels(self, picture.labels, pixelsPerYard)
 end
 

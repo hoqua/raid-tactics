@@ -32,10 +32,10 @@
         'HIGHLIGHT',
       ];
       const ROLE_COLOURS = {
-        'UI-LFG-RoleIcon-Tank': '#4f7fd6',
-        'UI-LFG-RoleIcon-Healer': '#4fbf6a',
-        'UI-LFG-RoleIcon-DPS': '#c9483f',
-        'UI-LFG-RoleIcon-RangedDPS': '#d08a2e',
+        'GO-icon-role-Header-Tank': '#4f7fd6',
+        'GO-icon-role-Header-Healer': '#4fbf6a',
+        'GO-icon-role-Header-DPS': '#c9483f',
+        'GO-icon-role-Header-DPS-Ranged': '#d08a2e',
       };
       // sizes the client's templates give a frame the addon did not size
       const TEMPLATE_SIZES = { UIPanelCloseButton: [24, 24] };
@@ -279,8 +279,28 @@
           Math.tan(0.25) *
           (rect.w / Math.hypot(rect.w, rect.h));
         const perUnit = rect.w / span;
+        const boss = list(widget.actors)[0];
         for (const actor of list(widget.actors)) {
           const position = actor.position ?? [0, 0, 0];
+          // anything but the scene's first model is a creature beside the boss: its own shape is
+          // not known here, so it is a wedge of 2 units a side at scale 1, pointing where it faces
+          if (actor !== boss) {
+            if (actor.shown === false) continue;
+            // as in the client, an actor's scale stretches its place with it
+            const scale = actor.scale ?? 1;
+            const side = 2 * scale * perUnit;
+            const mark = document.createElement('div');
+            mark.style.cssText = `position:absolute;width:${side}px;height:${side}px;
+              left:${rect.w / 2 - position[1] * scale * perUnit - side / 2}px;
+              top:${rect.h / 2 - position[0] * scale * perUnit - side / 2}px;
+              transform:rotate(${(-(actor.yaw ?? 0) * 180) / Math.PI}deg);
+              clip-path:polygon(50% 0,100% 100%,50% 75%,0 100%);
+              opacity:${actor.alpha ?? 1};
+              background:rgba(120,70,190,.9)`;
+            mark.title = `3D model ${actor.displayID}, animation ${actor.animation}`;
+            element.appendChild(mark);
+            continue;
+          }
           // the box measured for the dragon in the game: 29.4 scene units nose to tail with her
           // origin 10.1 behind the nose, 21.7 across the wings
           const length = 29.4 * perUnit;

@@ -17,14 +17,17 @@ local ONYXIA = {
 
 local loader = CreateFrame("Frame")
 loader:RegisterEvent("ADDON_LOADED")
-loader:SetScript("OnEvent", function(self, _, name)
-    if name ~= ADDON then return end
-    self:UnregisterEvent("ADDON_LOADED")
-    TacticsProbeDB = TacticsProbeDB or {}
-    Bench.Setup(ONYXIA, TacticsProbeDB)
-    Bench.AddButton("Автотест (снимки)", 150, AutoTest.Run)
-    print("|cff66ccffTacticsProbe|r загружен: набери /tprobe")
-end)
+loader:SetScript(
+    "OnEvent",
+    Log.Guard("загрузка аддона", function(self, _, name)
+        if name ~= ADDON then return end
+        self:UnregisterEvent("ADDON_LOADED")
+        TacticsProbeDB = TacticsProbeDB or {}
+        Bench.Setup(ONYXIA, TacticsProbeDB)
+        Bench.AddButton("Автотест (снимки)", 150, AutoTest.Run)
+        print("|cff66ccffTacticsProbe|r загружен: набери /tprobe")
+    end)
+)
 
 SLASH_TACTICSPROBE1 = "/tprobe"
 SlashCmdList["TACTICSPROBE"] = Log.Guard("стенд", Bench.Toggle)

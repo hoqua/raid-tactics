@@ -1,58 +1,134 @@
 -- The tactics player: shows a guide step by step. A step is a complete picture; moving to another
 -- step glides from what is on screen to that step's picture. Within a step the boss's abilities are
--- shown one at a time, the one the viewer picked: its zone alone is on the floor, its card is filled
--- from the client's spell data and the boss plays its animation once (the client reports the end once).
+-- shown one at a time, the one the viewer picked: its zone alone is on the floor, its card says what
+-- the guide says of it and the boss plays its animation once (the client reports the end once), or
+-- for as long as it is shown when the ability is a flight.
 -- The window opens on a home screen with a tile for each guide; a guide's page opens from its tile
 -- and is left by its way back, and is found as it was left. A guide with a preparation list opens
 -- on it: the list stands beside the arena, which shows the room before the pull.
+-- The widgets are tactics-ui-player's; this library decides what they show.
 local _, ns = ...
 local Player = ns.lib("tactics-feature-player")
 
 local Log = ns.use("shared-utils-log")
 local Guide = ns.use("tactics-domain-guide")
 local MapArt = ns.use("shared-data-access-map-art")
+local GameData = ns.use("tactics-data-access-game-data")
+local View = ns.use("tactics-ui-player")
 
 local MOVE_SECONDS = 0.9
 local PICK_SECONDS = 0.3
--- how often the card asks again for a description that has not loaded; a spell that has none is
--- asked about for as long as it is on show
-local RETRY_SECONDS = 0.5
-local STAND = 0
+-- the first model of each kind says what became of it this long after it is made
+local REPORT_SECONDS = 3
+-- How long after Player.Show its stop has arrived, its ability's cast just begun; and how long
+-- until it is at rest and the journal has all it will say of it.
+Player.ARRIVE_SECONDS = MOVE_SECONDS
+Player.SETTLE_SECONDS = math.max(MOVE_SECONDS, REPORT_SECONDS) + 0.5
 -- shown for a spell the client does not know
 local UNKNOWN_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
 local UNKNOWN_NAME = "Unknown ability"
--- the client's tick and cross, drawn inside the text (the atlases were seen in game); made on opening
-local doMark, dontMark
+local PAGE_TEXTS =
+    { back = "Raids", todo = "What to do", abilities = "Abilities", role = "My role", prep = "Preparation" }
+local ROLE_NAMES = { tank = "Tank", healer = "Healer", melee = "Melee", ranged = "Ranged" }
 
 local guides = {} -- the loaded guides, in the order of the home screen
+-- the viewer's role, one of Guide.ROLES or nil for none, and who is told when it changes
+local role, onRoleChange
 local window, home -- the window and its home screen, once built
-local pages = {} -- by guide id: the pages built so far, each { guide, ui, actor, pixelsPerYard, state }
--- The page on show, taken apart; all nil on the home screen.
-local guide -- its guide
-local ui -- its parts
-local actor -- the boss in its scene
-local pixelsPerYard -- its arena's scale
--- sceneIndex, stepIndex: the step on show; abilityIndex: its ability on show, nil when it has none;
--- from, to: the pictures of the move; shown: the picture last drawn; elapsed, duration: seconds into
--- the move and its length, elapsed nil at rest; announce: the arrival is the first on this step;
--- cardWait: seconds since the card last asked for a description, nil when it has one
-local state
+-- By guide id, the pages built so far. A page is { guide, ui = the parts View.Page returned,
+-- actor = the boss in its scene, kinds = the guide's creatures by id, creatures = { by kind and
+-- id, the { actor, animation } made so far for a creature of a picture }, pixelsPerYard = its
+-- arena's scale, prepRow = the row of the bar that is the preparation list's (the scenes' rows
+-- follow it) or nil } and what is on show:
+-- sceneIndex, stepIndex: the step; abilityIndex: its ability, nil when it has none; from, to: the
+-- pictures of the move; shown: the picture last drawn; elapsed, duration: seconds into the move and
+-- its length, elapsed nil at rest; announce: the arrival is the first on this step; effect: the spell
+-- visual kit on the boss, nil when she has none; sweep: seconds into the flight of the ability on
+-- show, nil when it has none or things are moving; flown: where that flight has taken her.
+local pages = {}
 
-local function Step()
-    return guide.scenes[state.sceneIndex].steps[state.stepIndex]
+local function Step(page)
+    return page.guide.scenes[page.sceneIndex].steps[page.stepIndex]
 end
 
-local function Idle()
-    return Step().boss.idle or STAND
+local function Idle(page)
+    return Step(page).boss.idle or Guide.STAND
 end
 
-local function Draw(picture)
-    state.shown = picture
-    ui.board:Draw(picture, pixelsPerYard)
+-- Shows the picture's creatures as models in the boss's scene: one actor per creature, made on
+-- first use and hidden while its creature is not in the picture. A model the client refuses is
+-- written to the journal once per kind.
+local function DrawCreatures(page, creatures)
+    local seen = {}
+    for _, creature in ipairs(creatures) do
+        local key = creature.creature .. ":" .. creature.id
+        local model = page.creatures[key]
+        if not model then
+            local kind = page.kinds[creature.creature]
+            local actor, accepted
+            if kind.fileID then
+                actor, accepted = page.ui.stage:AddModel(kind.fileID)
+            else
+                actor, accepted = page.ui.stage:AddActor(kind.displayID)
+            end
+            if not accepted and not kind.refused then
+                kind.refused = true
+                Log.Write(
+                    "! клиент не принял модель %s (%s)",
+                    kind.fileID or kind.displayID,
+                    kind.id
+                )
+            end
+            actor:SetScale(kind.scale)
+            -- A model the client takes may still show nothing. Until every model of the guide
+            -- has been seen in game, the first of each kind says what became of it.
+            if not kind.reported then
+                kind.reported = true
+                C_Timer.After(
+                    REPORT_SECONDS,
+                    Log.Guard("проверка модели", function()
+                        Log.Write(
+                            "модель %s (%s): загружена %s, файл %s, габариты %s",
+                            kind.fileID or kind.displayID,
+                            kind.id,
+                            actor:IsLoaded(),
+                            actor:GetModelFileID(),
+                            table.concat({ actor:GetActiveBoundingBox() }, " ")
+                        )
+                    end)
+                )
+            end
+            model = { actor = actor }
+            page.creatures[key] = model
+        end
+        seen[key] = true
+        local sceneX, sceneY, yaw = Guide.ToStage(creature.x, creature.y, creature.facing, page.guide.boss.yardsPerUnit)
+        local animation = creature.animation or Guide.STAND
+        -- an actor's scale stretches its place with it (seen in game: at scale 2 the whelps stood
+        -- twice as far from the middle as told), so the place is given in the actor's own measure
+        local scale = page.kinds[creature.creature].scale
+        model.actor:SetPosition(sceneX / scale, sceneY / scale, 0)
+        model.actor:SetYaw(yaw)
+        model.actor:SetAlpha(creature.alpha)
+        if model.animation ~= animation then
+            model.animation = animation
+            model.actor:SetAnimation(animation, 0, 1, 0)
+        end
+        model.actor:Show()
+    end
+    for key, model in pairs(page.creatures) do
+        if not seen[key] then model.actor:Hide() end
+    end
+end
+
+local function Draw(page, picture)
+    page.shown = picture
+    page.ui.board:Draw(picture, page.pixelsPerYard, role)
     local sceneX, sceneY, yaw =
-        Guide.ToStage(picture.boss.x, picture.boss.y, picture.boss.facing, guide.boss.yardsPerUnit)
-    actor:SetPosition(sceneX, sceneY, 0)
-    actor:SetYaw(yaw)
+        Guide.ToStage(picture.boss.x, picture.boss.y, picture.boss.facing, page.guide.boss.yardsPerUnit)
+    page.actor:SetPosition(sceneX, sceneY, 0)
+    page.actor:SetYaw(yaw)
+    DrawCreatures(page, picture.creatures)
 end
 
 -- 2 and 1.5, not 2.0: the client's numbers are whole more often than not
@@ -60,181 +136,237 @@ local function Short(number)
     return (("%.1f"):format(number):gsub("%.0$", ""))
 end
 
-local function Facts(spell)
+-- The line over an ability's note: the client's range and the cast time the guide gives.
+local function Facts(spell, ability)
     local facts = {}
     if spell.range then facts[#facts + 1] = Short(spell.range) .. " yd range" end
-    if spell.castSeconds == 0 then
+    if ability.cast == 0 then
         facts[#facts + 1] = "Instant"
-    elseif spell.castSeconds then
-        facts[#facts + 1] = Short(spell.castSeconds) .. " sec cast"
+    elseif ability.cast then
+        facts[#facts + 1] = Short(ability.cast) .. " sec cast"
     end
     return table.concat(facts, ", ")
 end
 
--- Fills the card with the ability on show. A description still loading leaves the card waiting.
-local function FillCard()
-    local ability = Step().abilities[state.abilityIndex]
-    local spell = ability and Player._ReadSpell(ability.spell)
-    state.cardWait = nil
-    ui.card.frame:SetShown(spell ~= nil)
-    Player._FitPanels(ui, #Step().abilities, spell ~= nil)
-    if not spell then return end
-    ui.card.facts:SetText(Facts(spell))
-    ui.card.description:SetText(spell.description or "")
-    if not spell.description then state.cardWait = 0 end
+-- Picks out the ability on show with its card: the facts and the guide's note on it. For a spell
+-- the client does not know the note is still the guide's, and the range is not known.
+local function ShowAbility(page)
+    local ability = Step(page).abilities[page.abilityIndex]
+    local card = ability and { facts = Facts(GameData.ReadSpell(ability.spell) or {}, ability), note = ability.note }
+    View.SelectAbility(page.ui, page.abilityIndex, card)
 end
 
-local function Arrive()
-    state.elapsed = nil
-    Draw(state.to)
-    local idle = Idle()
-    local ability = Step().abilities[state.abilityIndex]
+-- Shows a spell visual kit on the boss, or with nil takes away the one she has. A refusal of the
+-- client is written to the journal.
+local function SetEffect(page, kitID)
+    local ok, refusal = page.ui.stage:SetEffect(page.actor, kitID)
+    if not ok then
+        Log.Write("! эффект %s клиент не показал: %s", kitID or "(снятие)", refusal)
+    end
+    -- refused, the kit she had is still hers, and the next change tries again to take it away
+    if ok then page.effect = kitID end
+end
+
+local function Arrive(page)
+    page.elapsed = nil
+    Draw(page, page.to)
+    local idle = Idle(page)
+    local ability = Step(page).abilities[page.abilityIndex]
     local animation = ability and ability.animation or idle
+    local sweeps = ability and ability.sweep ~= nil
     -- she is in the idle animation already: the move put her in it
     if animation ~= idle then
-        -- the end may be reported after another page has become the one on show
-        local stage, playing = ui.stage, actor
-        playing:SetAnimation(animation, 0, 1, 0)
-        stage:OnAnimationEnd(
-            playing,
-            Log.Guard("конец анимации босса", function()
-                stage:OnAnimationEnd(playing, nil)
-                playing:SetAnimation(idle, 0, 1, 0)
-            end)
-        )
+        local stage, actor = page.ui.stage, page.actor
+        actor:SetAnimation(animation, 0, 1, 0)
+        -- on a sweep she casts for as long as it is shown: the animation is left to repeat
+        if not sweeps then
+            stage:OnAnimationEnd(
+                actor,
+                Log.Guard("конец анимации босса", function()
+                    stage:OnAnimationEnd(actor, nil)
+                    actor:SetAnimation(idle, 0, 1, 0)
+                    -- the cast is over: its effect goes with it
+                    if page.effect then SetEffect(page, nil) end
+                end)
+            )
+        end
     end
-    if state.announce then
-        state.announce = false
-        Log.Write("шаг %s из сцены %s показан", state.stepIndex, state.sceneIndex)
+    if ability and ability.effect then SetEffect(page, ability.effect) end
+    page.sweep, page.flown = sweeps and 0 or nil, nil
+    if page.announce then
+        page.announce = false
+        Log.Write("шаг %s из сцены %s показан", page.stepIndex, page.sceneIndex)
     end
 end
 
 -- Starts the move from whatever is on screen to a picture of the step on show. A move already
 -- under way is not cut short.
-local function Glide(picture, seconds)
-    local left = state.elapsed and state.duration - state.elapsed or 0
-    state.to = picture
-    state.from = state.shown or picture
-    state.elapsed, state.duration = 0, math.max(seconds, left)
-    ui.stage:OnAnimationEnd(actor, nil)
-    actor:SetAnimation(Idle(), 0, 1, 0)
+local function Glide(page, picture, seconds)
+    local left = page.elapsed and page.duration - page.elapsed or 0
+    page.to = picture
+    page.from = page.shown or picture
+    if page.flown then
+        -- she leaves her flight from where she is on it
+        local shown, flown = page.shown, page.flown
+        page.from = {
+            boss = { x = flown.x, y = flown.y, facing = shown.boss.facing },
+            tokens = shown.tokens,
+            zones = shown.zones,
+            labels = shown.labels,
+            creatures = shown.creatures,
+        }
+    end
+    page.sweep, page.flown = nil, nil
+    page.elapsed, page.duration = 0, math.max(seconds, left)
+    page.ui.stage:OnAnimationEnd(page.actor, nil)
+    page.actor:SetAnimation(Idle(page), 0, 1, 0)
+    if page.effect then SetEffect(page, nil) end
 end
 
 -- Starts the move to the step on show with one of its abilities picked out (nil for none).
-local function Move(abilityIndex, seconds)
-    state.abilityIndex = abilityIndex
-    Glide(Guide.Picture(guide, state.sceneIndex, state.stepIndex, abilityIndex), seconds)
-    for index, button in ipairs(ui.abilityButtons) do
-        button.selected:SetShown(index == abilityIndex)
-    end
-    FillCard()
+local function Move(page, abilityIndex, seconds)
+    page.abilityIndex = abilityIndex
+    Glide(page, Guide.Picture(page.guide, page.sceneIndex, page.stepIndex, abilityIndex), seconds)
+    ShowAbility(page)
 end
 
--- The card's clock runs whether or not things are still moving.
-local function Tick(elapsed)
-    if state.elapsed then
-        state.elapsed = state.elapsed + elapsed
-        if state.elapsed >= state.duration then
-            Arrive()
+-- Carries the boss along the sweep of the ability on show; the rest of the picture stands.
+local function Fly(page, elapsed)
+    local step = Step(page)
+    page.sweep = page.sweep + elapsed
+    local x, y = Guide.Sweep(step.boss, step.abilities[page.abilityIndex].sweep, page.sweep)
+    local sceneX, sceneY = Guide.ToStage(x, y, step.boss.facing, page.guide.boss.yardsPerUnit)
+    page.actor:SetPosition(sceneX, sceneY, 0)
+    page.flown = { x = x, y = y }
+end
+
+local function Tick(page, elapsed)
+    if page.elapsed then
+        page.elapsed = page.elapsed + elapsed
+        if page.elapsed >= page.duration then
+            Arrive(page)
         else
-            Draw(Guide.Blend(state.from, state.to, state.elapsed / state.duration))
+            Draw(page, Guide.Blend(page.from, page.to, page.elapsed / page.duration))
         end
-    end
-    if state.cardWait then
-        state.cardWait = state.cardWait + elapsed
-        if state.cardWait >= RETRY_SECONDS then FillCard() end
+    elseif page.sweep then
+        Fly(page, elapsed)
     end
 end
 
-local function SetLines(label, texts, prefix)
-    local lines = {}
-    for index, text in ipairs(texts) do
-        lines[index] = prefix .. text
+-- The step's abilities with the icon and name the client has for each.
+local function Abilities(step)
+    local abilities = {}
+    for index, ability in ipairs(step.abilities) do
+        local spell = GameData.ReadSpell(ability.spell)
+        abilities[index] = {
+            icon = spell and spell.icon or UNKNOWN_ICON,
+            name = spell and spell.name or UNKNOWN_NAME,
+            spell = ability.spell,
+        }
     end
-    label:SetText(table.concat(lines, "\n"))
-end
-
--- Shows a row for each of the step's abilities, with the icon and name the client has for it.
-local function ListAbilities(abilities)
-    for index, button in ipairs(ui.abilityButtons) do
-        local ability = abilities[index]
-        button:SetShown(ability ~= nil)
-        if ability then
-            local spell = Player._ReadSpell(ability.spell)
-            button.spell = ability.spell
-            button.icon:SetTexture(spell and spell.icon or UNKNOWN_ICON)
-            button.name:SetText(spell and spell.name or UNKNOWN_NAME)
-        end
-    end
+    return abilities
 end
 
 -- Starts the move to a step of the guide from whatever is on screen now.
-local function GoTo(sceneIndex, stepIndex)
-    local scene = guide.scenes[sceneIndex]
+local function GoTo(page, sceneIndex, stepIndex)
+    local ui = page.ui
+    local scene = page.guide.scenes[sceneIndex]
     local step = scene.steps[stepIndex]
-    state.sceneIndex, state.stepIndex = sceneIndex, stepIndex
-    state.announce = true
+    page.sceneIndex, page.stepIndex = sceneIndex, stepIndex
+    page.announce = true
 
-    Player._SelectRow(ui, ui.sceneRows[sceneIndex])
-    ui.stepLabel:SetText(("%d / %d"):format(stepIndex, #scene.steps))
-    ui.previous:SetEnabled(stepIndex > 1)
-    ui.following:SetEnabled(stepIndex < #scene.steps)
-    ui.phase:SetText(scene.health and (scene.title .. ": " .. scene.health) or scene.title)
-    ui.title:SetText(step.title)
-    SetLines(ui.dos, step.dos, doMark)
-    SetLines(ui.donts, step.donts, dontMark)
-    ListAbilities(step.abilities)
-    Move(step.abilities[1] and 1 or nil, MOVE_SECONDS)
-end
-
--- Puts the preparation list beside the arena, or the step's column back.
-local function ShowPrep(shown)
-    ui.prepView:SetShown(shown)
-    ui.stepView:SetShown(not shown)
-    ui.pager:SetShown(not shown)
+    View.SelectRow(ui, sceneIndex + (page.prepRow or 0))
+    View.ShowStep(ui, {
+        title = step.title,
+        counter = ("%d / %d"):format(stepIndex, #scene.steps),
+        canBack = sceneIndex > 1 or stepIndex > 1,
+        canForward = sceneIndex < #page.guide.scenes or stepIndex < #scene.steps,
+        abilities = Abilities(step),
+    })
+    View.SetAdvice(ui, Guide.Advice(step.dos, role), Guide.Advice(step.donts, role))
+    Move(page, step.abilities[1] and 1 or nil, MOVE_SECONDS)
 end
 
 -- Shows the preparation list beside the room before the pull. The step on show is the guide's
 -- first, with no ability picked: the boss idles as she does in it.
-local function OpenPrep()
-    state.sceneIndex, state.stepIndex, state.abilityIndex = 1, 1, nil
-    state.announce = false
-    ShowPrep(true)
-    Player._SelectRow(ui, ui.prepRow)
-    ui.phase:SetText("Before the pull")
-    ui.title:SetText("Preparation")
-    Glide(Guide.Room(guide), MOVE_SECONDS)
+local function OpenPrep(page)
+    local ui = page.ui
+    page.sceneIndex, page.stepIndex, page.abilityIndex = 1, 1, nil
+    page.announce = false
+    View.ShowPrep(ui)
+    View.SelectRow(ui, page.prepRow)
+    Glide(page, Guide.Room(page.guide), MOVE_SECONDS)
     Log.Write("подготовка показана")
 end
 
--- Makes a page the one on show, or none of them.
-local function Enter(page)
-    page = page or {}
-    guide, ui, actor, pixelsPerYard, state = page.guide, page.ui, page.actor, page.pixelsPerYard, page.state
+-- The icon the client has for a preparation line's item or spell; nil for a line without one. An
+-- item the client does not have is written to the journal (an unknown spell by CheckSpells) and
+-- the line has no icon.
+local function PrepIcon(line)
+    if line.spell then
+        local spell = GameData.ReadSpell(line.spell)
+        return spell and spell.icon
+    elseif line.item then
+        local icon = GameData.ReadItemIcon(line.item)
+        if not icon then Log.Write("! у клиента нет предмета %s", line.item) end
+        return icon
+    end
 end
 
-local function Back()
-    ui.frame:Hide()
-    Enter(nil)
-    home:Show()
+-- What View.Page shows of a guide that does not change: its name and place, the rows of the bar
+-- (the preparation list, when the guide has one, then the phases) and the list itself. Also
+-- returns which row is the list's, nil without one.
+local function PageContent(loaded)
+    local content = { name = loaded.name, place = loaded.place, rows = {}, roles = {} }
+    for index, id in ipairs(Guide.ROLES) do
+        content.roles[index] = { id = id, name = ROLE_NAMES[id] }
+    end
+    local prepRow
+    if #loaded.prep > 0 then
+        content.prep = {}
+        for groupIndex, group in ipairs(loaded.prep) do
+            local lines = {}
+            for lineIndex, line in ipairs(group.lines) do
+                lines[lineIndex] = { text = line.text, icon = PrepIcon(line) }
+            end
+            content.prep[groupIndex] = { title = group.title, lines = lines }
+        end
+        content.rows[1] = { title = "Prep" }
+        prepRow = 1
+    end
+    -- the guide gives the boss's health for every phase or for none (Guide.Load)
+    content.health = loaded.scenes[1].health and {}
+    for index, scene in ipairs(loaded.scenes) do
+        content.rows[#content.rows + 1] = { title = scene.title }
+        if content.health then content.health[index] = scene.health end
+    end
+    return content, prepRow
 end
 
--- Builds the page of a guide and leaves it as the one on show, on its preparation list or, without
--- one, on its first step. The page is kept only if all of it was built.
-local function BuildPage(loaded)
-    local page = { guide = loaded, state = {} }
-    page.ui = Player._BuildPage(window, loaded, Back, OpenPrep, function(sceneIndex)
-        if ui.prepView then ShowPrep(false) end
-        GoTo(sceneIndex, 1)
-    end, function(delta)
-        GoTo(state.sceneIndex, state.stepIndex + delta)
-    end, function(abilityIndex)
-        Move(abilityIndex, PICK_SECONDS)
-    end)
+-- Shows the viewer's role on a page: in its picker, on its board and in the step's lines.
+local function ShowRole(page)
+    local ui, step = page.ui, Step(page)
+    View.SelectRole(ui, role)
+    if page.shown then ui.board:Draw(page.shown, page.pixelsPerYard, role) end
+    View.SetAdvice(ui, Guide.Advice(step.dos, role), Guide.Advice(step.donts, role))
+end
 
-    local arena = loaded.arena
+-- A role picked in the picker; the one already picked is put down again.
+local function PickRole(picked)
+    role = picked ~= role and picked or nil
+    Log.Write("роль: %s", role or "нет")
+    onRoleChange(role)
+    for _, page in pairs(pages) do
+        ShowRole(page)
+    end
+end
+
+-- Lays the guide's arena out on a page just built: the map under it, the camera straight down
+-- with north up and the whole arena in view, and the boss.
+local function SetArena(page)
+    local ui, arena, boss = page.ui, page.guide.arena, page.guide.boss
     local mapZoom
-    page.pixelsPerYard, mapZoom = Guide.Scale(arena, page.ui.arena:GetSize())
+    page.pixelsPerYard, mapZoom = Guide.Scale(arena, ui.arena:GetSize())
     local source, found = MapArt.FromLegacyFolder(arena.art)
     if not source then
         Log.Write(
@@ -243,50 +375,99 @@ local function BuildPage(loaded)
             found
         )
     end
-    page.ui.mapView:SetSource(source)
-    page.ui.mapView:Layout(mapZoom, arena.x, arena.y)
+    ui.mapView:SetSource(source)
+    ui.mapView:Layout(mapZoom, arena.x, arena.y)
 
-    -- straight down, north up, the whole arena in view
-    local stage = page.ui.stage
-    stage.size = 2 * arena.radius / loaded.boss.yardsPerUnit
+    local stage = ui.stage
+    stage.size = 2 * arena.radius / boss.yardsPerUnit
     stage.camera.pitch, stage.camera.yaw = math.pi / 2, 0
     stage:Fit(1)
     stage:ApplyCamera()
     local accepted
-    page.actor, accepted = stage:AddActor(loaded.boss.displayID)
-    if not accepted then
-        Log.Write("! клиент не принял модель босса %s", loaded.boss.displayID)
-    end
+    page.actor, accepted = stage:AddActor(boss.displayID)
+    if not accepted then Log.Write("! клиент не принял модель босса %s", boss.displayID) end
+end
 
-    -- descriptions load on request, so every spell of the guide is asked for before it is shown
-    -- (a spell may be in several steps: it is asked for once)
+-- Says in the journal which of the guide's spells the client does not know, those of its
+-- preparation list and of its steps (a spell may be in several places: it is said once).
+local function CheckSpells(loaded)
     local asked = {}
+    local function Ask(spellID)
+        if asked[spellID] then return end
+        asked[spellID] = true
+        if not GameData.ReadSpell(spellID) then
+            Log.Write("! клиент не знает заклинания %s", spellID)
+        end
+    end
+    for _, group in ipairs(loaded.prep) do
+        for _, line in ipairs(group.lines) do
+            if line.spell then Ask(line.spell) end
+        end
+    end
     for _, scene in ipairs(loaded.scenes) do
         for _, step in ipairs(scene.steps) do
             for _, ability in ipairs(step.abilities) do
-                if not asked[ability.spell] then
-                    asked[ability.spell] = true
-                    Player._RequestSpell(ability.spell)
-                    if not Player._ReadSpell(ability.spell) then
-                        Log.Write("! клиент не знает заклинания %s", ability.spell)
-                    end
-                end
+                Ask(ability.spell)
             end
         end
     end
+end
 
+-- Builds the page of a guide, on its preparation list or, without one, on its first step. The
+-- page is kept only if all of it was built: one that fails half way is not, and the next click
+-- builds another. What the failed one had made stays, hidden: the client frees no frames.
+local function BuildPage(loaded)
+    local page = { guide = loaded, kinds = {}, creatures = {} }
+    for _, creature in ipairs(loaded.creatures or {}) do
+        page.kinds[creature.id] =
+            { id = creature.id, displayID = creature.displayID, fileID = creature.fileID, scale = creature.scale or 1 }
+    end
+    local content
+    content, page.prepRow = PageContent(loaded)
+    page.ui = View.Page(window, content, PAGE_TEXTS, {
+        back = function()
+            page.ui.frame:Hide()
+            View.SetPortrait(window, nil)
+            home:Show()
+        end,
+        row = function(row)
+            if row == page.prepRow then
+                OpenPrep(page)
+            else
+                GoTo(page, row - (page.prepRow or 0), 1)
+            end
+        end,
+        -- past a phase's last step is the next phase's first, before its first the one before's last
+        step = function(delta)
+            local scenes = page.guide.scenes
+            local sceneIndex, stepIndex = page.sceneIndex, page.stepIndex + delta
+            if stepIndex > #scenes[sceneIndex].steps then
+                sceneIndex, stepIndex = sceneIndex + 1, 1
+            elseif stepIndex < 1 then
+                sceneIndex = sceneIndex - 1
+                stepIndex = #scenes[sceneIndex].steps
+            end
+            GoTo(page, sceneIndex, stepIndex)
+        end,
+        ability = function(abilityIndex)
+            Move(page, abilityIndex, PICK_SECONDS)
+        end,
+        role = PickRole,
+    })
+    View.SelectRole(page.ui, role)
+    SetArena(page)
+    CheckSpells(loaded)
     -- the scene's frame carries the page's clock: it ticks only while that page is on show
     page.ui.sceneView:SetScript(
         "OnUpdate",
         Log.Guard("кадр плеера", function(_, elapsed)
-            Tick(elapsed)
+            Tick(page, elapsed)
         end)
     )
-    Enter(page)
-    if ui.prepView then
-        OpenPrep()
+    if page.prepRow then
+        OpenPrep(page)
     else
-        GoTo(1, 1)
+        GoTo(page, 1, 1)
     end
     pages[loaded.id] = page
 end
@@ -294,22 +475,25 @@ end
 -- Shows the page of guides[index] in the home screen's place, as the viewer left it.
 local function OpenGuide(index)
     local loaded = guides[index]
-    if pages[loaded.id] then
-        Enter(pages[loaded.id])
-    else
-        -- a page that fails half way is not kept: it stays hidden and the next click starts afresh
-        BuildPage(loaded)
-    end
+    if not pages[loaded.id] then BuildPage(loaded) end
     Log.Write("гайд открыт: %s", loaded.name)
     home:Hide()
-    ui.frame:Show()
+    View.SetPortrait(window, loaded.boss.displayID)
+    pages[loaded.id].ui.frame:Show()
 end
 
 local function Open()
-    doMark = CreateAtlasMarkup("common-icon-checkmark", 14, 14) .. " "
-    dontMark = CreateAtlasMarkup("common-icon-redx", 14, 14) .. " "
-    local shell = Player._BuildShell()
-    home = Player._BuildHome(shell, guides, OpenGuide)
+    local tiles = {}
+    for index, loaded in ipairs(guides) do
+        tiles[index] = {
+            name = loaded.name,
+            place = loaded.place,
+            note = ("Phases: %d"):format(#loaded.scenes),
+            banner = loaded.banner,
+        }
+    end
+    local shell = View.Window("DontWipe")
+    home = View.Home(shell, "Raids", tiles, "More raids are on the way.", OpenGuide)
     shell:Show()
     window = shell
     Log.Write("плеер открыт: гайдов %s", #guides)
@@ -317,12 +501,66 @@ end
 
 -- loadedGuides: the guides that Guide.Load accepted, in the order of the home screen, as many as it
 -- has room for. The home screen is built for them, so there are no others once the window is open.
-function Player.Setup(loadedGuides)
+-- savedRole: the role the viewer picked last time, one of Guide.ROLES or nil for none; onRole(role)
+-- is called with each role picked, nil when put down.
+function Player.Setup(loadedGuides, savedRole, onRole)
     if window then error("the player's window is built for the guides it has") end
-    if #loadedGuides > Player._HOME_TILES then
-        error(("the home screen has room for %d guides, got %d"):format(Player._HOME_TILES, #loadedGuides))
+    if #loadedGuides > View.HOME_TILES then
+        error(("the home screen has room for %d guides, got %d"):format(View.HOME_TILES, #loadedGuides))
     end
+    if type(onRole) ~= "function" then error("the player needs onRole, to keep the role picked") end
+    if savedRole ~= nil and not Guide.IsRole(savedRole) then error("no such role: " .. tostring(savedRole)) end
     guides = loadedGuides
+    role = savedRole
+    onRoleChange = onRole
+end
+
+-- Every picture the player can show, in order: for each guide its preparation list, when it has
+-- one, then each step once for each of its abilities (once for a step without any).
+-- A stop is { guide, scene, step, ability, name }: indexes, scene nil for the list and ability nil
+-- for a step without abilities; the name says what it is.
+function Player.Stops()
+    local stops = {}
+    for guideIndex, loaded in ipairs(guides) do
+        if #loaded.prep > 0 then stops[#stops + 1] = { guide = guideIndex, name = loaded.name .. ": Prep" } end
+        for sceneIndex, scene in ipairs(loaded.scenes) do
+            for stepIndex, step in ipairs(scene.steps) do
+                local name = ("%s: %s, %s"):format(loaded.name, scene.title, step.title)
+                for abilityIndex = 1, math.max(1, #step.abilities) do
+                    local ability = step.abilities[abilityIndex]
+                    stops[#stops + 1] = {
+                        guide = guideIndex,
+                        scene = sceneIndex,
+                        step = stepIndex,
+                        ability = ability and abilityIndex,
+                        name = ability and ("%s, spell %s"):format(name, ability.spell) or name,
+                    }
+                end
+            end
+        end
+    end
+    return stops
+end
+
+-- Shows a stop of Player.Stops as a viewer's clicks would: the window, the guide's page, the
+-- step, the ability.
+function Player.Show(stop)
+    if not window then Open() end
+    window:Show()
+    for _, page in pairs(pages) do
+        page.ui.frame:Hide()
+    end
+    local built = pages[guides[stop.guide].id] ~= nil
+    OpenGuide(stop.guide)
+    local page = pages[guides[stop.guide].id]
+    if not stop.scene then
+        -- a page built just now opens on its list
+        if built then OpenPrep(page) end
+        return
+    end
+    -- the step is opened for every stop: a click between stops may have moved the page
+    GoTo(page, stop.scene, stop.step)
+    if stop.ability and stop.ability > 1 then Move(page, stop.ability, PICK_SECONDS) end
 end
 
 -- Opens the window on its home screen, or shows and hides it once it exists.

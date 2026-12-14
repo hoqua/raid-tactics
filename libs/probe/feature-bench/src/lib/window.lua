@@ -9,39 +9,54 @@ local ModelView = ns.use("probe-ui-model-view")
 local Stage = ns.use("shared-ui-stage")
 
 local PANEL = 310
+local WIDTH, HEIGHT = 990, 700
 local HINT = "Тяни модель в сцене левой кнопкой: вращение и наклон. Колесо: зум. Поставь вид сверху и нажми "
     .. "«Записать вид» или запусти автотест. В конце набери /reload, и результат сохранится."
 
--- Every control is made here, so that an error in any handler lands in the journal (see Log.Guard).
+-- A control whose errors are journalled under its own text.
 local function Button(parent, text, width, onClick)
-    return Kit.Button(parent, text, width, Log.Guard(text, onClick))
+    return Kit.Button(parent, text, width, text, onClick)
+end
+
+-- A panel with its caption above it.
+local function Panel(window, title)
+    local panel = Kit.Panel(window, PANEL, PANEL)
+    local caption = Kit.Label(window, title, 12, Kit.COLOURS.gold)
+    caption:SetPoint("BOTTOMLEFT", panel, "TOPLEFT", 0, 3)
+    return panel
 end
 
 -- Left-button drag turns and tilts the scene's camera; the wheel moves it nearer or further.
 local function AddCameraMouse(stage)
     local frame, camera = stage.frame, stage.camera
-    local onDrag = Log.Guard("ModelScene: вращение", function(dx, dy)
-        camera.yaw = camera.yaw - dx * 0.01
-        camera.pitch = math.max(-math.pi / 2, math.min(math.pi / 2, camera.pitch + dy * 0.01))
-        stage:ApplyCamera()
-    end)
     frame:EnableMouse(true)
     frame:EnableMouseWheel(true)
-    frame:SetScript("OnMouseDown", function(self)
-        self.dragX, self.dragY = GetCursorPosition()
-    end)
-    frame:SetScript("OnMouseUp", function(self)
-        self.dragX = nil
-    end)
-    frame:HookScript("OnUpdate", function(self)
-        if not self.dragX then return end
-        local x, y = GetCursorPosition()
-        local dx, dy = x - self.dragX, y - self.dragY
-        if dx ~= 0 or dy ~= 0 then
-            self.dragX, self.dragY = x, y
-            onDrag(dx, dy)
-        end
-    end)
+    frame:SetScript(
+        "OnMouseDown",
+        Log.Guard("ModelScene: нажатие", function(self)
+            self.dragX, self.dragY = GetCursorPosition()
+        end)
+    )
+    frame:SetScript(
+        "OnMouseUp",
+        Log.Guard("ModelScene: отпускание", function(self)
+            self.dragX = nil
+        end)
+    )
+    frame:HookScript(
+        "OnUpdate",
+        Log.Guard("ModelScene: вращение", function(self)
+            if not self.dragX then return end
+            local x, y = GetCursorPosition()
+            local dx, dy = x - self.dragX, y - self.dragY
+            if dx ~= 0 or dy ~= 0 then
+                self.dragX, self.dragY = x, y
+                camera.yaw = camera.yaw - dx * 0.01
+                camera.pitch = math.max(-math.pi / 2, math.min(math.pi / 2, camera.pitch + dy * 0.01))
+                stage:ApplyCamera()
+            end
+        end)
+    )
     frame:SetScript(
         "OnMouseWheel",
         Log.Guard("ModelScene: колесо", function(_, delta)
@@ -53,7 +68,7 @@ end
 
 local function BuildMapPanel(window)
     local ui = Bench._ui
-    local panel = Kit.Panel(window, "Карта логова из клиента", PANEL, PANEL)
+    local panel = Panel(window, "Карта логова из клиента")
     panel:SetPoint("TOPLEFT", window, "TOPLEFT", 14, -78)
     ui.mapView = MapView.Create(panel)
     ui.mapView.clip:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, 0)
@@ -67,7 +82,7 @@ end
 
 local function BuildModelPanel(window, mapPanel)
     local ui = Bench._ui
-    local panel = Kit.Panel(window, "PlayerModel (так делают все аддоны в Forever)", PANEL, PANEL)
+    local panel = Panel(window, "PlayerModel (так делают все аддоны в Forever)")
     panel:SetPoint("TOPLEFT", mapPanel, "TOPRIGHT", 14, 0)
     ui.modelView = ModelView.Create(panel)
     ui.modelView.frame:SetAllPoints(panel)
@@ -77,8 +92,7 @@ end
 -- The map lies a few frame levels under the scene, so the model is drawn over it.
 local function BuildScenePanel(window, modelPanel)
     local ui = Bench._ui
-    local panel =
-        Kit.Panel(window, "ModelScene (камера сверху + карта под моделью)", PANEL, PANEL)
+    local panel = Panel(window, "ModelScene (камера сверху + карта под моделью)")
     panel:SetPoint("TOPLEFT", modelPanel, "TOPRIGHT", 14, 0)
     local level = panel:GetFrameLevel()
 
@@ -118,9 +132,12 @@ local function BuildAnimationRow(window, mapPanel)
             Bench.PickAnimation(self:GetNumber())
         end)
     )
-    idBox:SetScript("OnEscapePressed", function(self)
-        self:ClearFocus()
-    end)
+    idBox:SetScript(
+        "OnEscapePressed",
+        Log.Guard("номер анимации", function(self)
+            self:ClearFocus()
+        end)
+    )
     ui.animLabel = Kit.Label(window, "анимация: -", 12)
     ui.animLabel:SetPoint("LEFT", idBox, "RIGHT", 8, 0)
     ui.animLabel:SetWidth(250)
@@ -191,43 +208,36 @@ local function BuildJournal(window, above)
     box:SetMultiLine(true)
     box:SetAutoFocus(false)
     box:SetFont(Kit.FONT, 12, "")
-    box:SetWidth(920)
-    box:SetScript("OnEscapePressed", function(self)
-        self:ClearFocus()
-    end)
+    box:SetWidth(WIDTH - 70)
+    box:SetScript(
+        "OnEscapePressed",
+        Log.Guard("журнал", function(self)
+            self:ClearFocus()
+        end)
+    )
     scroll:SetScrollChild(box)
     Log.OnChange(function(lines)
         box:SetText(table.concat(lines, "\n"))
         -- the scroll range is known only on the next frame
-        C_Timer.After(0, function()
-            scroll:SetVerticalScroll(scroll:GetVerticalScrollRange())
-        end)
+        C_Timer.After(
+            0,
+            Log.Guard("прокрутка журнала", function()
+                scroll:SetVerticalScroll(scroll:GetVerticalScrollRange())
+            end)
+        )
     end)
 end
 
 function Bench._BuildWindow()
     local ui = Bench._ui
-    local name = ADDON .. "Frame"
-    local window = CreateFrame("Frame", name, UIParent, "BasicFrameTemplateWithInset")
+    local window = Kit.Window(ADDON .. "Frame", WIDTH, HEIGHT, ADDON, "Interface\\Icons\\INV_Misc_QuestionMark")
     ui.window = window
-    window:SetSize(990, 700)
-    window:SetPoint("CENTER")
-    window:SetFrameStrata("HIGH")
-    window:SetClampedToScreen(true)
-    window:SetMovable(true)
-    window:EnableMouse(true)
-    window:RegisterForDrag("LeftButton")
-    window:SetScript("OnDragStart", window.StartMoving)
-    window:SetScript("OnDragStop", window.StopMovingOrSizing)
-    local title = window.TitleText or (window.TitleContainer and window.TitleContainer.TitleText)
-    if title then title:SetText(ADDON) end
-    tinsert(UISpecialFrames, name) -- closes on Escape
 
-    ui.hint = Kit.Label(window, HINT, 12)
-    ui.hint:SetPoint("TOPLEFT", window, "TOPLEFT", 14, -30)
-    ui.hint:SetWidth(960)
+    -- beside the window's portrait
+    ui.hint = Kit.Label(window, HINT, 12, Kit.COLOURS.muted)
+    ui.hint:SetPoint("TOPLEFT", window, "TOPLEFT", Kit.PORTRAIT + 6, -30)
+    ui.hint:SetWidth(WIDTH - Kit.PORTRAIT - 22)
     ui.hint:SetJustifyH("LEFT")
-    ui.hint:SetTextColor(0.8, 0.8, 0.8)
 
     local mapPanel = BuildMapPanel(window)
     local modelPanel = BuildModelPanel(window, mapPanel)

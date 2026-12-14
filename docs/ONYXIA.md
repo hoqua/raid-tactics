@@ -50,7 +50,7 @@ Geometry, in world coordinates (X north, Y west). Room and positions are from on
 
 IDs: instance 249, encounter 1084, creature 10184, display 8570. DBM's module for this fight is switched off on Forever by the client's restrictions, so it is not a source for timers or phases.
 
-Client assets, seen in game: role icons `UI-LFG-RoleIcon-Tank`, `-Healer`, `-DPS`, `-RangedDPS`; `common-icon-checkmark` and `common-icon-redx` for DO and DON'T; raid markers `Interface\TargetingFrame\UI-RaidTargetingIcon_1..8`; the disc `Interface\CharacterFrame\TempPortraitAlphaMask` (seen in game). Spell name and icon: `C_Spell.GetSpellInfo(id)`; tooltip: `GameTooltip:SetSpellByID(id)`.
+Client assets: role signs `GO-icon-role-Header-Tank`, `-Healer`, `-DPS`, `-DPS-Ranged` (unseen; the `UI-LFG-RoleIcon-*` badges were seen, but on Forever the ranged one is drawn larger than the rest). Seen in game: `common-icon-checkmark` and `common-icon-redx` for DO and DON'T; raid markers `Interface\TargetingFrame\UI-RaidTargetingIcon_1..8`; the disc `Interface\CharacterFrame\TempPortraitAlphaMask` (seen in game). Spell name and icon: `C_Spell.GetSpellInfo(id)`; tooltip: `GameTooltip:SetSpellByID(id)`.
 
 Stage API, from Blizzard's code: `SetAnimation(animation, variation, speed, offsetSeconds)` has no loop switch or duration; speed 0 freezes a pose. The field of view is a full angle measured along the diagonal. There is no orthographic camera and no inverse of `Project3DPointTo2D`. Bounding boxes are model-local and are not affected by scale. For an add at scale `s`, call `SetScale(s)` and then `SetPosition(x / s, y / s, z / s)`. The functions we call accept ordinary values from addon code; the restriction annotations concern secret values only.
 

@@ -7,7 +7,6 @@
 local _, ns = ...
 local Guide = ns.lib("tactics-domain-guide")
 
-local ROLES = { tank = true, melee = true, ranged = true, healer = true }
 local SHAPES = { circle = true, cone = true, box = true }
 local TONES = { note = true, danger = true }
 
@@ -87,15 +86,34 @@ local function List(path, value, least, most, checkItem)
     end
 end
 
+-- One of Guide.ROLES (another file's: read when a guide is checked, not here at load).
+local function Role(path, value)
+    if not Guide.IsRole(value) then Refuse(path, "must be one of " .. table.concat(Guide.ROLES, ", "), value) end
+end
+
 local function Unique(path, seen, id)
     if seen[id] then Refuse(path, "'" .. Show(id) .. "' is already used") end
     seen[id] = true
 end
 
-local function Texts(most, length)
+-- Lines of advice: each is text, for everybody, or { text = ..., roles = { ... } } for one to three
+-- roles (a line for all four is plain text).
+local function Advice(most, length)
     return function(path, value)
         List(path, value, 0, most, function(itemPath, item)
-            Text(itemPath, item, length)
+            if type(item) ~= "table" then return Text(itemPath, item, length) end
+            Record(itemPath, item, {
+                text = function(textPath, text)
+                    Text(textPath, text, length)
+                end,
+                roles = function(rolesPath, roles)
+                    local named = {}
+                    List(rolesPath, roles, 1, 3, function(rolePath, role)
+                        Role(rolePath, role)
+                        Unique(rolePath, named, role)
+                    end)
+                end,
+            })
         end)
     end
 end
@@ -142,6 +160,7 @@ local function CheckGuide(raw)
         end,
         prep = Nothing,
         tokens = Nothing,
+        creatures = Nothing,
         scenes = Nothing,
     })
 
@@ -157,7 +176,7 @@ local function CheckGuide(raw)
         end)
         prepLines = prepLines + #group.lines
     end)
-    if prepLines > 12 then Refuse("guide.prep", "must hold 12 lines at most in all", prepLines) end
+    if prepLines > 11 then Refuse("guide.prep", "must hold 11 lines at most in all", prepLines) end
 
     -- no place may lie further from the arena centre than its radius
     local reach = raw.arena.radius
@@ -174,26 +193,47 @@ local function CheckGuide(raw)
     List("guide.tokens", raw.tokens, 1, 20, function(path, token)
         Record(path, token, {
             id = Id,
-            role = function(fieldPath, field)
-                if not ROLES[field] then Refuse(fieldPath, "must be tank, melee, ranged or healer", field) end
-            end,
+            role = Role,
             label = Limited(Text, 24),
         })
         Unique(path .. ".id", tokenIDs, token.id)
     end)
 
+    -- What may stand in the room besides the boss, as 3D models: whelps, guards, eggs. May be left
+    -- out. A creature has a display ID; what is no creature is named by the file ID of its model.
+    -- The scale is that of the model beside the boss's; 1 when left out.
+    local creatureIDs = {}
+    if raw.creatures ~= nil then
+        List("guide.creatures", raw.creatures, 0, 6, function(path, creature)
+            Record(path, creature, {
+                id = Id,
+                displayID = Optional(Limited(Whole, 1, 10000000)),
+                fileID = Optional(Limited(Whole, 1, 100000000)),
+                scale = Optional(Limited(Number, 0.05, 20)),
+            })
+            if (creature.displayID == nil) == (creature.fileID == nil) then
+                Refuse(path, "must have a displayID or a fileID, one of the two")
+            end
+            Unique(path .. ".id", creatureIDs, creature.id)
+        end)
+    end
+
     List("guide.scenes", raw.scenes, 1, 6, function(scenePath, scene)
         Record(scenePath, scene, {
             title = Limited(Text, 12),
-            -- when the scene runs, e.g. "100% to 65%"; may be left out
-            health = Optional(Limited(Text, 24)),
+            -- the boss's health while the scene runs, in percent, from the higher to the lower; left
+            -- out for a scene that does not go by her health
+            health = Optional(function(path, health)
+                Record(path, health, { from = Limited(Whole, 1, 100), to = Limited(Whole, 0, 99) })
+                if health.from <= health.to then Refuse(path, "must fall from the higher to the lower") end
+            end),
             steps = Nothing,
         })
         List(scenePath .. ".steps", scene.steps, 1, 9, function(stepPath, step)
             Record(stepPath, step, {
                 title = Limited(Text, 32),
-                dos = Texts(3, 80),
-                donts = Texts(3, 80),
+                dos = Advice(3, 80),
+                donts = Advice(3, 80),
                 boss = function(path, value)
                     Place(path, value, {
                         facing = Facing,
@@ -210,10 +250,30 @@ local function CheckGuide(raw)
                         Place(path .. "." .. id, place, {})
                     end
                 end,
+                creatures = Nothing,
                 zones = Nothing,
                 labels = Nothing,
                 abilities = Nothing,
             })
+
+            -- the guide's creatures that stand in the room during the step; may be left out
+            if step.creatures ~= nil then
+                local standing = {}
+                List(stepPath .. ".creatures", step.creatures, 0, 24, function(path, creature)
+                    Place(path, creature, {
+                        id = Id,
+                        creature = function(fieldPath, field)
+                            if not creatureIDs[field] then
+                                Refuse(fieldPath, "names no creature of guide.creatures", field)
+                            end
+                        end,
+                        facing = Facing,
+                        -- the animation it is in; Stand when left out
+                        animation = Optional(Limited(Whole, 0, 10000)),
+                    })
+                    Unique(path .. ".id", standing, creature.id)
+                end)
+            end
 
             local zoneIDs = {}
             List(stepPath .. ".zones", step.zones, 0, 12, function(path, zone)
@@ -255,21 +315,54 @@ local function CheckGuide(raw)
             List(stepPath .. ".abilities", step.abilities, 0, 6, function(path, ability)
                 Record(path, ability, {
                     spell = Limited(Whole, 1, 10000000),
+                    -- what it does to the raid, in the guide's own words: the client's description
+                    -- carries numbers worked out for the viewer's character
+                    note = Limited(Text, 110),
                     -- the zone of this step that the ability fills; may be left out
                     zone = Optional(function(fieldPath, field)
                         if not zoneIDs[field] then Refuse(fieldPath, "names no zone of the step", field) end
                     end),
                     -- played once when the ability is shown; may be left out
                     animation = Optional(Limited(Whole, 0, 10000)),
+                    -- the client's spell visual kit shown on the boss with the animation: what
+                    -- the cast looks like in the fight; may be left out
+                    effect = Optional(Limited(Whole, 1, 10000000)),
+                    -- how long the cast takes, in seconds, 0 for an instant; left out when it
+                    -- is not known. The client's own figure is not used: it is worked out for
+                    -- the viewer's character, haste and all
+                    cast = Optional(Limited(Number, 0, 60)),
+                    -- where the boss flies to from her place of the step, and in how many seconds,
+                    -- again and again for as long as the ability is shown; may be left out
+                    sweep = function(fieldPath, field)
+                        if field ~= nil then Place(fieldPath, field, { seconds = Limited(Number, 0.5, 60) }) end
+                    end,
                 })
+                -- the effect is taken away when the animation ends, and the animation she idles in
+                -- is not played again: with that one, or none, the effect would stay on
+                if ability.effect and (ability.animation or Guide.STAND) == (step.boss.idle or Guide.STAND) then
+                    Refuse(path .. ".effect", "must come with an animation other than the one she idles in")
+                end
                 Unique(path .. ".spell", spells, ability.spell)
             end)
         end)
     end)
+
+    -- the health bar is drawn from one phase into the next: either every scene goes by her health
+    -- and each starts where the one before ended, or none does
+    local scenes = raw.scenes
+    for index = 2, #scenes do
+        local before, health = scenes[index - 1].health, scenes[index].health
+        local path = "guide.scenes[" .. index .. "].health"
+        if (before == nil) ~= (health == nil) then
+            Refuse(path, "must be given for every scene or for none")
+        elseif health and health.from ~= before.to then
+            Refuse(path .. ".from", "must be where the scene before ended, " .. before.to, health.from)
+        end
+    end
 end
 
 -- Returns the guide (the same table, unchanged) if it follows the format, or nil and the first rule
--- it breaks as "path rule, got value", e.g. "guide.tokens[3].role must be tank, melee, ranged or healer, got dps".
+-- it breaks as "path rule, got value", e.g. "guide.tokens[3].role must be one of tank, healer, melee, ranged, got dps".
 function Guide.Load(raw)
     local ok, failure = pcall(CheckGuide, raw)
     if ok then return raw end

@@ -56,24 +56,21 @@ end
 function Bench._LoadModel()
     local displayID = Bench._config.displayID
     Log.Write("== PlayerModel ==")
-    Bench._ui.modelView:Load(
-        displayID,
-        Log.Guard("загрузка PlayerModel", function(result)
-            if not result then
-                Log.Write(
-                    "  ИТОГ PlayerModel: SetDisplayInfo(%s): за 4 с модель не появилась",
-                    displayID
-                )
-                return
-            end
+    Bench._ui.modelView:Load(displayID, function(result)
+        if not result then
             Log.Write(
-                "  ИТОГ PlayerModel: загружено за %.2f с, файл модели %s, номер модели %s, событие загрузки %s",
-                result.waited,
-                result.fileID,
-                result.displayID,
-                result.loadedEvent
+                "  ИТОГ PlayerModel: SetDisplayInfo(%s): за 4 с модель не появилась",
+                displayID
             )
-            ListAnimations()
-        end)
-    )
+            return
+        end
+        Log.Write(
+            "  ИТОГ PlayerModel: загружено за %.2f с, файл модели %s, номер модели %s, событие загрузки %s",
+            result.waited,
+            result.fileID,
+            result.displayID,
+            result.loadedEvent
+        )
+        ListAnimations()
+    end)
 end

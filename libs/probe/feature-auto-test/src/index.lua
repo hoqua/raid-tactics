@@ -131,14 +131,17 @@ function AutoTest.Run()
         watcher = CreateFrame("Frame")
         watcher:RegisterEvent("SCREENSHOT_SUCCEEDED")
         watcher:RegisterEvent("SCREENSHOT_FAILED")
-        watcher:SetScript("OnEvent", function(_, event)
-            if not running then return end
-            if event == "SCREENSHOT_SUCCEEDED" then
-                saved = saved + 1
-            else
-                Log.Write("  ! снимок не сохранился")
-            end
-        end)
+        watcher:SetScript(
+            "OnEvent",
+            Log.Guard("снимок экрана", function(_, event)
+                if not running then return end
+                if event == "SCREENSHOT_SUCCEEDED" then
+                    saved = saved + 1
+                else
+                    Log.Write("  ! снимок не сохранился")
+                end
+            end)
+        )
     end
     running, saved = true, 0
     Log.Write("== Автотест: %s шагов, на каждом снимок экрана ==", #STEPS)

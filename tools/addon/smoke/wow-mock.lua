@@ -180,6 +180,12 @@ end
 function Methods:SetAlpha(alpha)
     self.alpha = alpha
 end
+function Methods:SetSpellVisualKit(kitID)
+    self.effect = kitID
+end
+function Methods:SetScale(scale)
+    self.scale = scale
+end
 
 function Methods:SetDisplayInfo(displayID)
     self.displayID = displayID
@@ -188,7 +194,7 @@ function Methods:GetDisplayInfo()
     return self.displayID
 end
 function Methods:GetModelFileID()
-    return self.displayID and 123465 or nil
+    return self.fileID or (self.displayID and 123465) or nil
 end
 function Methods:HasAnimation(id)
     return Mock.animations[id] == true
@@ -216,6 +222,9 @@ end
 
 function Methods:SetAtlas(atlas)
     self.atlas = atlas
+end
+function Methods:SetDesaturated(desaturated)
+    self.desaturated = desaturated
 end
 function Methods:SetRadialProgressBarPercent(percent)
     self.radialPercent = percent
@@ -250,8 +259,12 @@ function Methods:SetModelByCreatureDisplayID(displayID)
     self.displayID = displayID
     return true
 end
+function Methods:SetModelByFileID(fileID)
+    self.fileID = fileID
+    return true
+end
 function Methods:IsLoaded()
-    return self.displayID ~= nil
+    return self.displayID ~= nil or self.fileID ~= nil
 end
 -- six numbers, as the real client answered (docs/FINDINGS.md)
 function Methods:GetActiveBoundingBox()
@@ -290,6 +303,12 @@ function CreateFrame(kind, name, parent, template)
     local frame = NewWidget(kind)
     frame.parent, frame.template = parent, template
     if template and template:find("BasicFrameTemplate", 1, true) then frame.TitleText = NewWidget("FontString") end
+    -- the client's framed window: a title on its bar and a portrait in its corner
+    if template == "PortraitFrameTemplate" then
+        frame.TitleContainer = { TitleText = NewWidget("FontString") }
+        frame.PortraitContainer = { portrait = NewWidget("Texture") }
+        frame.TitleContainer.TitleText.parent, frame.PortraitContainer.portrait.parent = frame, frame
+    end
     -- the backdrop calls come with the template, not with the widget type
     if template == "BackdropTemplate" then
         function frame:SetBackdrop() end
@@ -309,6 +328,22 @@ function CreateFont(name)
     local font = NewWidget("Font")
     _G[name] = font
     return font
+end
+
+function SetPortraitTextureFromCreatureDisplayID(texture, displayID)
+    texture.portraitOf = displayID
+end
+-- Sounds are counted by kit, for a scenario to ask what was played.
+SOUNDKIT = {
+    IG_SPELLBOOK_OPEN = 829,
+    IG_SPELLBOOK_CLOSE = 830,
+    IG_ABILITY_PAGE_TURN = 836,
+    IG_CHARACTER_INFO_TAB = 841,
+    IG_QUEST_LIST_SELECT = 877,
+}
+Mock.sounds = {}
+function PlaySound(kit)
+    Mock.sounds[kit] = (Mock.sounds[kit] or 0) + 1
 end
 
 UIParent = NewWidget("Frame")
@@ -344,24 +379,26 @@ GameTooltip = {
     SetSpellByID = function(_, spellID)
         Mock.tooltip = spellID
     end,
+    SetText = function(_, text)
+        Mock.tooltip = text
+    end,
     Show = function() end,
     Hide = function()
         Mock.tooltip = nil
     end,
 }
-function CreateAtlasMarkup(atlas, width, height)
-    return ("|A:%s:%s:%s|a"):format(atlas, height, width)
-end
 function GetFramerate()
     return 60
 end
 function issecretvalue()
     return false
 end
+-- the client says at the end of the frame whether it saved the file; Mock.screenshotsFail makes
+-- it say no
 function Screenshot()
     Mock.screenshots = Mock.screenshots + 1
     C_Timer.After(0, function()
-        Mock.Fire("SCREENSHOT_SUCCEEDED")
+        Mock.Fire(Mock.screenshotsFail and "SCREENSHOT_FAILED" or "SCREENSHOT_SUCCEEDED")
     end)
 end
 
@@ -372,23 +409,12 @@ C_Item = {
     end,
 }
 
--- Spell data as the client holds it: names and icons at once, descriptions only after a request.
+-- Spell data as the client holds it.
 C_Spell = {
     GetSpellInfo = function(spellID)
         local known = Mock.spells[spellID]
         if known ~= nil then return known or nil end
-        return { name = "Spell " .. spellID, iconID = 136243, castTime = 2000, maxRange = 45 }
-    end,
-    RequestLoadSpellData = function(spellID)
-        C_Timer.After(1, function()
-            Mock.loadedSpells[spellID] = true
-        end)
-    end,
-    IsSpellDataCached = function(spellID)
-        return Mock.loadedSpells[spellID] == true
-    end,
-    GetSpellDescription = function(spellID)
-        return Mock.loadedSpells[spellID] and "Deals damage." or ""
+        return { name = "Spell " .. spellID, iconID = 136243, maxRange = 45 }
     end,
 }
 
@@ -413,8 +439,6 @@ end
 ------------------------------------------------------------
 -- What scenarios drive
 ------------------------------------------------------------
--- Spells whose description has arrived, by ID.
-Mock.loadedSpells = {}
 Mock.itemIcons = {}
 -- What the client answers about a spell, by ID: a table, or false for a spell it does not know.
 -- Any other spell is a 45 yd, 2 s cast named "Spell <ID>".
@@ -489,6 +513,14 @@ function Mock.Visible(widget)
     return true
 end
 
+-- The client's page arrow on show: the next page's for 1, the previous page's for -1.
+function Mock.PageArrow(delta)
+    local template = delta > 0 and "PagingControlsNextPageButtonTemplate" or "PagingControlsPrevPageButtonTemplate"
+    for _, frame in ipairs(Mock.frames) do
+        if frame.template == template and Mock.Visible(frame) then return frame end
+    end
+end
+
 -- Clicks the button on show with this text; fails if there is none.
 function Mock.Click(text)
     for _, frame in ipairs(Mock.frames) do
@@ -503,6 +535,19 @@ function Mock.Click(text)
         end
     end
     Mock.errors[#Mock.errors + 1] = 'no button "' .. text .. '" on show'
+end
+
+-- Clicks the client's page arrow on show: the next page's for 1, the previous page's for -1.
+function Mock.ClickPage(delta)
+    local arrow = Mock.PageArrow(delta)
+    local name = "page arrow " .. delta
+    if not arrow then
+        Mock.errors[#Mock.errors + 1] = "no " .. name .. " on show"
+    elseif arrow.enabled == false then
+        Mock.errors[#Mock.errors + 1] = name .. " is disabled"
+    else
+        Protected("click " .. name, arrow.scripts.OnClick, arrow, "LeftButton")
+    end
 end
 
 -- A picture of the layout, for a person to look at: every widget under `root` as plain data, kept
@@ -597,8 +642,15 @@ function Mock.Snapshot(name, root)
     for _, widget in ipairs(Mock.frames) do
         local scene = widget.kind == "ModelSceneActor" and ids[widget.scene] and widgets[ids[widget.scene]]
         if scene then
-            scene.actors[#scene.actors + 1] =
-                { position = widget.position, yaw = widget.yaw, animation = widget.animation }
+            scene.actors[#scene.actors + 1] = {
+                position = widget.position,
+                yaw = widget.yaw,
+                animation = widget.animation,
+                displayID = widget.displayID,
+                scale = widget.scale,
+                alpha = widget.alpha,
+                shown = widget.shown,
+            }
         end
     end
     Mock.snapshots[#Mock.snapshots + 1] = Encode({ name = name, root = ids[root], widgets = widgets })

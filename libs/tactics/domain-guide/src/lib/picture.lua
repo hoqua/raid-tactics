@@ -3,7 +3,9 @@
 --     tokens = { { id, role, label, order, x, y, alpha }, ... },   in drawing order
 --     zones = { { id, shape, x, y, radius, facing, arc, width, depth, alpha }, ... },   radius: circles
 --       and cones; facing and arc: cones; width and depth: boxes
---     labels = { { id, text, tone, x, y, alpha }, ... } }
+--     labels = { { id, text, tone, x, y, alpha }, ... },
+--     creatures = { { id, creature, x, y, facing, animation, alpha }, ... } }   creature: an id of
+--       guide.creatures; animation: nil for Stand
 -- A step of a guide is one picture, or one per ability when it is shown with an ability picked out;
 -- the player shows the blend of two while it moves from one to another.
 local _, ns = ...
@@ -27,7 +29,19 @@ function Guide.Picture(guide, sceneIndex, stepIndex, abilityIndex)
         tokens = {},
         zones = {},
         labels = {},
+        creatures = {},
     }
+    for _, creature in ipairs(step.creatures or {}) do
+        table.insert(picture.creatures, {
+            id = creature.id,
+            creature = creature.creature,
+            x = creature.x,
+            y = creature.y,
+            facing = creature.facing,
+            animation = creature.animation,
+            alpha = 1,
+        })
+    end
     for order, token in ipairs(guide.tokens) do
         local place = step.tokens[token.id]
         if place then
@@ -71,7 +85,8 @@ function Guide.Picture(guide, sceneIndex, stepIndex, abilityIndex)
     return picture
 end
 
--- The room before the fight: the first step's picture with the floor clear.
+-- The room before the fight: the first step's picture with the floor clear. Whoever stands in the
+-- room in that step stands in it here.
 function Guide.Room(guide)
     local picture = Guide.Picture(guide, 1, 1)
     picture.zones = {}
@@ -80,6 +95,13 @@ end
 
 local function Mix(from, to, share)
     return from + (to - from) * share
+end
+
+-- Where the boss is `seconds` into an ability's sweep from her place of the step: x and y. She
+-- flies from `from` to `sweep` in sweep.seconds and starts again from `from`.
+function Guide.Sweep(from, sweep, seconds)
+    local share = (seconds % sweep.seconds) / sweep.seconds
+    return Mix(from.x, sweep.x, share), Mix(from.y, sweep.y, share)
 end
 
 -- Turns the short way round: 350 to 10 passes through 0. The ends are exact.
@@ -119,6 +141,17 @@ local function MoveZone(old, new, share)
         zone.arc = Mix(old.arc, new.arc, share)
     end
     return zone
+end
+
+local function MoveCreature(old, new, share)
+    local creature = MoveMark(old, new, share)
+    creature.facing = MixFacing(old.facing, new.facing, share)
+    return creature
+end
+
+-- Two models are different things even under one id: one fades out as the other fades in.
+local function CreatureKey(creature)
+    return creature.creature .. ":" .. creature.id
 end
 
 local function MarkKey(mark)
@@ -177,6 +210,7 @@ function Guide.Blend(from, to, progress)
         tokens = BlendList(from.tokens, to.tokens, share, MarkKey, MoveMark),
         zones = BlendList(from.zones, to.zones, share, ZoneKey, MoveZone),
         labels = BlendList(from.labels, to.labels, share, MarkKey, MoveMark),
+        creatures = BlendList(from.creatures, to.creatures, share, CreatureKey, MoveCreature),
     }
     table.sort(picture.tokens, ByOrder)
     return picture
